@@ -17,8 +17,6 @@ package EgasArch_Needs_Stakeholder {
         :>> priority = StakeholderPriorityKind::Critical;
         port pedalActuation : ~DriverPedalActuationPort;
         port brakeActuation : ~DriverBrakeActuationPort;
-        event occurrence pedalActuationSent;
-        event occurrence brakeActuationSent;
     }
 
     part def SafetyRegulator :> EgasStakeholder {

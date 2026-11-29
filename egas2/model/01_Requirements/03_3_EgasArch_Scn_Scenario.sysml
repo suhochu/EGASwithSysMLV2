@@ -1,6 +1,7 @@
 package EgasArch_Scn_Scenario {
     private import ScalarValues::*;
-    private import Time::DurationOf;
+    private import Occurrences::Occurrence;
+    private import Time::TimeOf;
     private import EgasArch_Common_Enums::AsilLevel;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Signals::*;
@@ -13,213 +14,197 @@ package EgasArch_Scn_Scenario {
     private import EgasArch_Beh_Behavior::*;
     private import EgasArch_Common_Calc::*;
 
-    // Constraint roles for preconditions, postconditions, and invariants
+    // -------------------------------------------------------------------------
+    // Constraint Definitions (Pre/Post/Invariant & ISO 26262 Safety Timing)
+    // -------------------------------------------------------------------------
     constraint def Precondition;
     constraint def Postcondition;
     constraint def Invariant;
 
+    constraint def FdtiConstraint {
+        doc
+        /* Fault Detection Time Interval (FDTI): elapsed time from fault onset
+         * (or faulty boundary input arrival) to confirmed fault detection shall
+         * not exceed the allocated FDTI budget.
+         */
+        in measuredFdti : DurationQuantity;
+        in maxFdti : DurationQuantity;
+        measuredFdti <= maxFdti
+    }
+
+    constraint def FrtiConstraint {
+        doc
+        /* Fault Reaction Time Interval (FRTI): elapsed time from confirmed fault
+         * until the transition to the safe state is completed (including safe-state
+         * boundary actuation/warning and safe-state entry) shall not exceed the
+         * allocated FRTI budget.
+         */
+        in measuredFrti : DurationQuantity;
+        in maxFrti : DurationQuantity;
+        measuredFrti <= maxFrti
+    }
+
+    constraint def FttiConstraint {
+        doc
+        /* Fault Tolerant Time Interval (FTTI): combined FDTI + FRTI shall not
+         * exceed the safety goal FTTI (ISO 26262-1).
+         */
+        in measuredFdti : DurationQuantity;
+        in measuredFrti : DurationQuantity;
+        in maxFtti : DurationQuantity;
+        measuredFdti + measuredFrti <= maxFtti
+    }
+
     // -------------------------------------------------------------------------
-    // Use Case Templates (Definitions)
+    // Use Case Templates (Pure Black-Box System Level)
     // -------------------------------------------------------------------------
     use case def <NominalUC> NominalUseCase {
         doc
-        /* Template for nominal operational capabilities of the EGAS system. */
+        /* Template for nominal black-box operational capabilities of the EGAS system. */
         subject egasSystem : EgasSystem;
     }
 
     use case def <SafetyUC> SafetyUseCase {
         doc
-        /* Template for safety-critical operational capabilities subject to ISO 26262 ASIL. */
+        /* Template for safety-critical black-box operational capabilities subject
+         * to ISO 26262 ASIL and FTTI/FDTI/FRTI timing constraints.
+         */
         subject egasSystem : EgasSystem;
         attribute asil : AsilLevel;
         attribute ftti : DurationQuantity;
+        attribute fdtiBudget : DurationQuantity [0..1];
+        attribute frtiBudget : DurationQuantity [0..1];
     }
 
     // -------------------------------------------------------------------------
-    // UC_Common: Safe State Transition & Driver Warning (Included Utility UC)
+    // UC_Common: Safe State Transition & Driver Warning (FRTI Scope)
     // -------------------------------------------------------------------------
     use case <UC_Common> transitionToSafeState : SafetyUseCase {
         doc
-        /* Reusable black-box safety capability: limit or cut off propulsion output
-         * and optically warn the driver upon a confirmed fault (EGAS_e52, EGAS_e87).
-         * ASIL and FTTI are governed by the parent SafetyUseCase that includes this UC.
+        /* Reusable black-box safety capability (FRTI scope): upon a confirmed fault,
+         * limit or cut off propulsion output at the EGAS boundary ports, optically
+         * warn the driver (EGAS_e52, EGAS_e87), and complete transition into the
+         * safe state within FRTI.
+         * ASIL, FTTI, and FRTI budget are governed by the parent SafetyUseCase.
          */
-        subject :>> egasSystem : EgasSystem {
-            perform limitPower;
-            perform cutOff;
-            perform warn;
-            perform sendLimitedAir;
-            perform sendLimitedFuel;
-            perform sendCutOffAir;
-            perform sendCutOffFuel;
-            perform sendDriverWarning;
-        }
+        subject :>> egasSystem : EgasSystem;
         actor engine : Engine;
         actor fuelSystem : FuelInjectionIgnitionSystem;
         actor dashboard : DashboardHMI;
 
-        // Parameters passed from parent UC (UC2 / UC3) on include
-        in item ucEngineSensor : EngineSensorData;
+        // Boundary trigger & stage parameters from parent SafetyUseCase (UC4 / UC5)
+        in ref faultConfirmed : Occurrence;
         in attribute ucCutOffRequired : Boolean;
-        out item ucWarning : DashboardWarning;
+
+        // Black-box milestone marking completion of transition into the safe state
+        event occurrence safeStateReached;
+
+        // FRTI: elapsed time from fault confirmation until safe-state transition completes
+        out attribute actualFrti : DurationQuantity =
+            TimeOf(safeStateReached) - TimeOf(faultConfirmed);
 
         assert constraint inv_systemOperational : Invariant {
             doc
-            /* The EGAS system power supply and safety reaction paths remain operational throughout the transition. */
+            /* EGAS power supply and safety reaction paths remain operational. */
             isInState(egasSystem.behavior)
+        }
+
+        // 1. Boundary Messages (EGAS Output Ports -> External Actuator & HMI Input Ports)
+        message safeAirOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message safeFuelOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+        message driverWarningOutput of DashboardWarning
+            from egasSystem.dashboardOutput.warning to dashboard.warningInput.warning;
+
+        // 2. Boundary Message Ordering (Fault Confirmation -> Safe-State Outputs -> Safe State Reached)
+        fork sendSafeOutputs;
+        join safeOutputsSent;
+
+        first faultConfirmed then sendSafeOutputs;
+        first sendSafeOutputs then safeAirOutput;
+        first sendSafeOutputs then safeFuelOutput;
+        first sendSafeOutputs then driverWarningOutput;
+        first safeAirOutput then safeOutputsSent;
+        first safeFuelOutput then safeOutputsSent;
+        first driverWarningOutput then safeOutputsSent;
+        first safeOutputsSent then safeStateReached;
+
+        // 3. FRTI Completion Bound (safeStateReached occurs only after safeState entry;
+        //    message completion is already enforced by join safeOutputsSent above)
+        assert constraint frtiCompletionBound {
+            TimeOf(safeStateReached) >= TimeOf(egasSystem.behavior.safeState)
         }
 
         objective reachSafeStateObjective {
             doc
-            /* Limit or cut off propulsion output and warn the driver optically. */
+            /* Complete transition to the applicable safe state and warn the driver within FRTI. */
+            require constraint post_safeStateReached : Postcondition {
+                (ucCutOffRequired implies
+                    (isInState(egasSystem.behavior.safeState.fuelCutOff) or
+                        isInState(egasSystem.behavior.safeState.fullCutOff))) and
+                (not ucCutOffRequired implies
+                    isInState(egasSystem.behavior.safeState.torqueLimited))
+            }
+            require constraint post_frtiWithinBudget : FrtiConstraint {
+                in :>> measuredFrti = actualFrti;
+                in :>> maxFrti = frtiBudget;
+            }
         }
-
-        // 1. 시스템 내부 안전 반응 액션
-        action limitPower : LimitPropulsionPower {
-            in :>> engineSensor = ucEngineSensor;
-        }
-        action cutOff : CutOffPropulsion;
-        action warn : WarnDriver;
-
-        bind warn.warning = ucWarning;
-
-        // 2. 경계 출력 송신 (Send Actions)
-        action sendLimitedAir send limitPower.airFlow via egasSystem.airIntake to engine;
-        action sendLimitedFuel send limitPower.fuelCommand via egasSystem.fuelCommand to fuelSystem;
-
-        action sendCutOffAir send cutOff.airFlow via egasSystem.airIntake to engine;
-        action sendCutOffFuel send cutOff.fuelCommand via egasSystem.fuelCommand to fuelSystem;
-
-        action sendDriverWarning send warn.warning via egasSystem.dashboardOutput to dashboard;
-
-        // 3. Send Action -> Actor Event Occurrence 간 Message 연결
-        message limitedAirOutput of IntakeAirFlow from sendLimitedAir to engine.airFlowReceived;
-        message limitedFuelOutput of FuelIgnitionCommand
-            from sendLimitedFuel to fuelSystem.fuelCommandReceived;
-
-        message cutOffAirOutput of IntakeAirFlow from sendCutOffAir to engine.airFlowReceived;
-        message cutOffFuelOutput of FuelIgnitionCommand
-            from sendCutOffFuel to fuelSystem.fuelCommandReceived;
-
-        message driverWarningOutput of DashboardWarning
-            from sendDriverWarning to dashboard.warningReceived;
-
-        // 4. 제어 흐름 (Control Flow)
-        decide selectStage;
-        fork sendLimitedOutputs;
-        join limitedOutputsSent;
-        fork sendCutOffOutputs;
-        join cutOffOutputsSent;
-        merge stageDone;
-
-        first start then selectStage;
-
-        // Branch 1: Stage 1 (TorqueLimited)
-        first selectStage if not ucCutOffRequired then limitPower;
-        first limitPower then sendLimitedOutputs;
-        first sendLimitedOutputs then sendLimitedAir;
-        first sendLimitedOutputs then sendLimitedFuel;
-        first sendLimitedAir then limitedOutputsSent;
-        first sendLimitedFuel then limitedOutputsSent;
-        first limitedOutputsSent then stageDone;
-
-        // Branch 2: Stage 2/3 (FuelCutOff / FullCutOff)
-        first selectStage if ucCutOffRequired then cutOff;
-        first cutOff then sendCutOffOutputs;
-        first sendCutOffOutputs then sendCutOffAir;
-        first sendCutOffOutputs then sendCutOffFuel;
-        first sendCutOffAir then cutOffOutputsSent;
-        first sendCutOffFuel then cutOffOutputsSent;
-        first cutOffOutputsSent then stageDone;
-
-        first stageDone then warn;
-        first warn then sendDriverWarning;
-        first sendDriverWarning then done;
     }
 
     // -------------------------------------------------------------------------
-    // UC1: Deliver Driver Torque (Nominal Capability)
+    // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
     // -------------------------------------------------------------------------
     use case <UC1> deliverDriverTorque : NominalUseCase {
         doc
-        /* Nominal capability: respond to the driver's accelerator pedal input by delivering
-         * the requested engine torque accurately and predictably.
+        /* Nominal black-box capability: respond to the driver's accelerator pedal
+         * input by delivering air and fuel/ignition commands accurately and within
+         * the pedal response budget (Shr-01, Shr-03).
          */
-        subject :>> egasSystem : EgasSystem {
-            perform receivePedal;
-            perform receiveEngineSensor;
-            perform deliver;
-            perform sendAirFlow;
-            perform sendFuelCommand;
-        }
+        subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor engine : Engine;
         actor fuelSystem : FuelInjectionIgnitionSystem;
 
+        // Externally observable steady-state torque tracking error
+        attribute steadyStateTrackingError : PercentQuantity;
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message pedalInput of DriverPedalActuation
+            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+        message airFlowOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message fuelCommandOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+
+        // 2. Boundary Message Ordering (Inputs -> Join -> Fork -> Outputs)
+        join inputsReceived;
+        fork sendOutputs;
+
+        first pedalInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then sendOutputs;
+        first sendOutputs then airFlowOutput;
+        first sendOutputs then fuelCommandOutput;
+
         objective deliverDriverTorqueObjective {
             doc
-            /* Track driver torque demand in steady state and respond within the pedal response budget. */
+            /* Track driver torque demand in steady state and output air/fuel commands
+             * within the pedal response budget (measured from pedalInput arrival at EGAS).
+             */
             assume constraint pre_drivingMode : Precondition {
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
             require constraint post_nominalDelivery : Postcondition {
-                DurationOf(deliver) <= pedalResponseBudget and
-                deliver.trackingError <= steadyStateTrackingLimit
+                // Note: TimeOf(m.endShot) is equivalent to TimeOf(m) + DurationOf(m)
+                TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                steadyStateTrackingError <= steadyStateTrackingLimit
             }
         }
-
-        // 1. 경계 입력 수신 (Accept Actions)
-        action receivePedal accept pedal : DriverPedalActuation via egasSystem.driverPedalInput;
-        action receiveEngineSensor accept sensor : EngineSensorData via egasSystem.sensorInput;
-
-        // 2. 시스템 내부 기능 수행
-        action deliver : DeliverRequestedPropulsion;
-
-        // 3. 경계 출력 송신 (Send Actions)
-        action sendAirFlow send deliver.airFlow via egasSystem.airIntake to engine;
-        action sendFuelCommand send deliver.fuelCommand via egasSystem.fuelCommand to fuelSystem;
-
-        // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결
-        message pedalInput of DriverPedalActuation from driver.pedalActuationSent to receivePedal;
-        message engineSensorInput of EngineSensorData
-            from engine.engineSensorSent to receiveEngineSensor;
-        message airFlowOutput of IntakeAirFlow from sendAirFlow to engine.airFlowReceived;
-        message fuelCommandOutput of FuelIgnitionCommand
-            from sendFuelCommand to fuelSystem.fuelCommandReceived;
-
-        // 5. 데이터 흐름 (Accept 출력 -> DeliverRequestedPropulsion 입력)
-        flow receivePedal.pedal to deliver.driverActuation;
-        flow receiveEngineSensor.sensor to deliver.engineSensor;
-
-        // 6. 제어 흐름 (Control Flow)
-        merge loopEntry;
-        fork receiveInputs;
-        join inputsReady;
-        fork sendOutputs;
-        join outputsSent;
-        decide continueDriving;
-
-        first start then loopEntry;
-        first loopEntry then receiveInputs;
-
-        first receiveInputs then receivePedal;
-        first receiveInputs then receiveEngineSensor;
-        first receivePedal then inputsReady;
-        first receiveEngineSensor then inputsReady;
-
-        first inputsReady then deliver;
-        first deliver then sendOutputs;
-
-        first sendOutputs then sendAirFlow;
-        first sendOutputs then sendFuelCommand;
-        first sendAirFlow then outputsSent;
-        first sendFuelCommand then outputsSent;
-
-        first outputsSent then continueDriving;
-        first continueDriving
-            if isInState(egasSystem.behavior.normalDriving.driverDemand) then loopEntry;
-        first continueDriving
-            if not isInState(egasSystem.behavior.normalDriving.driverDemand) then done;
 
         dependency uc1RefinesShrs
             from deliverDriverTorque
@@ -227,19 +212,147 @@ package EgasArch_Scn_Scenario {
     }
 
     // -------------------------------------------------------------------------
-    // UC2: Arbitrate Conflicting Torque Requests (Intervention & Brake Override)
+    // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
     // -------------------------------------------------------------------------
-    use case <UC2> arbitrateTorqueRequests : SafetyUseCase {
+    use case <UC2> overrideTorqueOnBrake : NominalUseCase {
         doc
-        /* Arbitration capability: resolve conflicting torque requests from the driver,
-         * cruise control, service brake, and external ECUs, operating across normalDriving
-         * (externalIntervention, brakeOverride) and safeState on faulty external requests
-         * (Shr-02, Shr-05, FSR-04).
+        /* Nominal arbitration capability: while the driver requests propulsion by
+         * accelerator pedal (or cruise control) and operates the service brake,
+         * give brake priority, limit propulsion power within the intervention
+         * response budget, and return to driver demand on release (Shr-05).
          */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor ccLever : CruiseControlLever [0..1];
         actor brake : Brake;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message pedalInput of DriverPedalActuation
+            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+        message ccRequestInput of CruiseControlRequest
+            from ccLever.ccOutput.ccRequest to egasSystem.cruiseControlInput.ccRequest;
+        message pressBrakePedal of DriverBrakeActuation
+            from driver.brakeActuation.actuation to brake.driverInput.actuation;
+        message brakeInput of BrakePedalPosition
+            from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+
+        message airFlowOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message fuelCommandOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+
+        // 2. Boundary Message Ordering (Brake Actuation -> Inputs Join -> Outputs Fork/Join -> Release)
+        join inputsReceived;
+        fork sendOutputs;
+        join outputsSent;
+
+        first pressBrakePedal then brakeInput;
+        first pedalInput then inputsReceived;
+        first brakeInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then sendOutputs;
+        first sendOutputs then airFlowOutput;
+        first sendOutputs then fuelCommandOutput;
+        first airFlowOutput then outputsSent;
+        first fuelCommandOutput then outputsSent;
+        first outputsSent then egasSystem.interventionReleased;
+
+        objective overrideTorqueOnBrakeObjective {
+            doc
+            /* Enforce brake override priority within interventionResponseBudget and
+             * return to driverDemand once brake override is released (Shr-05).
+             */
+            assume constraint pre_normalDriving : Precondition {
+                isInState(egasSystem.behavior.normalDriving)
+            }
+            require constraint post_brakeOverrideResponse : Postcondition {
+                TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot) <= interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot) <=
+                interventionResponseBudget and
+                isInState(egasSystem.behavior.normalDriving.driverDemand)
+            }
+        }
+
+        dependency uc2RefinesShr05 from overrideTorqueOnBrake to BrakeOverrideRequirement;
+    }
+
+    // -------------------------------------------------------------------------
+    // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
+    // -------------------------------------------------------------------------
+    use case <UC3> handleExternalTorqueIntervention : NominalUseCase {
+        doc
+        /* Nominal arbitration capability: upon a valid torque reduction request from
+         * an external ECU (e.g., ESP, TCU, AC), reduce air and fuel/ignition commands
+         * within the intervention response budget and return to driver demand once
+         * released (Shr-02).
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor externalEcu : AddEcu;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message externalRequestInput of TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+        message airFlowOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message fuelCommandOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+
+        // 2. Boundary Message Ordering (Inputs Join -> Outputs Fork/Join -> Release)
+        join inputsReceived;
+        fork sendOutputs;
+        join outputsSent;
+
+        first externalRequestInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then sendOutputs;
+        first sendOutputs then airFlowOutput;
+        first sendOutputs then fuelCommandOutput;
+        first airFlowOutput then outputsSent;
+        first fuelCommandOutput then outputsSent;
+        first outputsSent then egasSystem.interventionReleased;
+
+        objective handleExternalTorqueInterventionObjective {
+            doc
+            /* Apply valid external torque reduction within interventionResponseBudget
+             * and return to driverDemand upon release (Shr-02).
+             */
+            assume constraint pre_normalDriving : Precondition {
+                isInState(egasSystem.behavior.normalDriving)
+            }
+            require constraint post_externalReductionResponse : Postcondition {
+                TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
+                isInState(egasSystem.behavior.normalDriving.driverDemand)
+            }
+        }
+
+        dependency uc3RefinesShr02
+            from handleExternalTorqueIntervention
+            to TorqueInterventionRequirement;
+    }
+
+    // -------------------------------------------------------------------------
+    // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
+    // -------------------------------------------------------------------------
+    use case <UC4> protectExternalTorqueRequest : SafetyUseCase {
+        doc
+        /* Safety capability (FDTI + Included FRTI -> FTTI): detect and inhibit a
+         * faulty, corrupted, or missing torque-increasing request from an external
+         * ECU within FDTI and transition to safeState.torqueLimited via UC_Common
+         * within FTTI (FSR-04).
+         */
+        subject :>> egasSystem : EgasSystem;
         actor externalEcu : AddEcu;
         actor engine : Engine;
         actor fuelSystem : FuelInjectionIgnitionSystem;
@@ -247,171 +360,72 @@ package EgasArch_Scn_Scenario {
 
         :>> asil = sg01Asil;
         :>> ftti = sg01Ftti;
+        // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
+
+        // FDTI measurement: faulty external request arrival at EGAS -> fault confirmed
+        attribute actualFdti : DurationQuantity =
+            TimeOf(egasSystem.externalRequestFault) - TimeOf(externalRequestInput.endShot);
 
         assert constraint inv_systemOperational : Invariant {
             doc
-            /* The EGAS system remains operational throughout arbitration or fault transition. */
+            /* The EGAS system remains operational throughout fault detection and transition. */
             isInState(egasSystem.behavior)
         }
 
-        // 1. 경계 입력 수신 (기본 입력과 이벤트별 트리거 입력 분리)
-        action receivePedal accept actuation : DriverPedalActuation via egasSystem.driverPedalInput;
-        action receiveEngineSensor accept sensorData : EngineSensorData via egasSystem.sensorInput;
-        action receiveBrake accept brakePos : BrakePedalPosition via egasSystem.brakeInput;
-        action receiveExternalRequest
-            accept extReq : TorqueInterventionRequest via egasSystem.torqueIntervention;
-        action waitInterventionRelease accept rel : InterventionReleasedEvent;
+        // 1. Boundary Message (Port-to-Port Item Transfer)
+        message externalRequestInput of TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
 
-        // 2. 시스템 내부 중재/안전 액션 및 Included UC
-        action rejectExternal : RejectFaultyExternalRequest;
-        action overrideOnBrake : ApplyBrakeOverride;
-        action reduceByExternalEcu : ApplyExternalTorqueReduction;
-
+        // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
         include use case enterSafeState :> transitionToSafeState {
             subject :>> egasSystem : EgasSystem;
-            in :>> ucEngineSensor = receiveEngineSensor.sensorData;
+            :>> asil = protectExternalTorqueRequest.asil;
+            :>> ftti = protectExternalTorqueRequest.ftti;
+            :>> frtiBudget = protectExternalTorqueRequest.frtiBudget;
+            in :>> faultConfirmed = egasSystem.externalRequestFault;
             in :>> ucCutOffRequired = false;
         }
 
-        // 3. 경계 출력 송신
-        action sendOverrideAir send overrideOnBrake.airFlow via egasSystem.airIntake to engine;
-        action sendOverrideFuel
-            send overrideOnBrake.fuelCommand via egasSystem.fuelCommand to fuelSystem;
+        // 3. Boundary Message Ordering (External Request -> Fault Confirmed -> UC_Common)
+        first externalRequestInput then egasSystem.externalRequestFault;
 
-        action sendReducedAir send reduceByExternalEcu.airFlow via egasSystem.airIntake to engine;
-        action sendReducedFuel
-            send reduceByExternalEcu.fuelCommand via egasSystem.fuelCommand to fuelSystem;
-
-        // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결
-        message pedalInput of DriverPedalActuation from driver.pedalActuationSent to receivePedal;
-        message pressBrakePedal from driver.brakeActuationSent to brake.brakeActuationReceived;
-        message brakeInput of BrakePedalPosition from brake.brakePositionSent to receiveBrake;
-        message externalRequestInput of TorqueInterventionRequest
-            from externalEcu.externalRequestSent to receiveExternalRequest;
-        message engineSensorInput of EngineSensorData
-            from engine.engineSensorSent to receiveEngineSensor;
-
-        message overrideAirOutput of IntakeAirFlow from sendOverrideAir to engine.airFlowReceived;
-        message overrideFuelOutput of FuelIgnitionCommand
-            from sendOverrideFuel to fuelSystem.fuelCommandReceived;
-
-        message reducedAirOutput of IntakeAirFlow from sendReducedAir to engine.airFlowReceived;
-        message reducedFuelOutput of FuelIgnitionCommand
-            from sendReducedFuel to fuelSystem.fuelCommandReceived;
-
-        // 5. 데이터 흐름
-        flow receiveExternalRequest.extReq to rejectExternal.externalRequest;
-
-        flow receivePedal.actuation to overrideOnBrake.driverActuation;
-        flow receiveBrake.brakePos to overrideOnBrake.brakePosition;
-        flow receiveEngineSensor.sensorData to overrideOnBrake.engineSensor;
-
-        flow receiveExternalRequest.extReq to reduceByExternalEcu.externalRequest;
-        flow receiveEngineSensor.sensorData to reduceByExternalEcu.engineSensor;
-
-        objective arbitrateTorqueObjective {
+        objective protectExternalTorqueRequestObjective {
             doc
-            /* Enforce brake override priority (Shr-05), reject faulty external torque-increasing requests within FTTI (FSR-04),
-             * and apply valid torque reductions within budget before returning to driver demand on release (Shr-02).
+            /* Confirm faulty external torque-increasing request within FDTI and reach
+             * safeState.torqueLimited within FTTI (FDTI + FRTI <= FTTI).
              */
-            assume constraint pre_activeArbitration : Precondition {
+            assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
-            require constraint post_onExternalFault : Postcondition {
-                isInState(egasSystem.behavior.safeState) implies
-                (isInState(egasSystem.behavior.safeState.torqueLimited) and
-                    DurationOf(rejectExternal) + DurationOf(enterSafeState) <= ftti and
-                    enterSafeState.ucWarning.warningActive)
+            require constraint post_externalFaultFdti : FdtiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> maxFdti = fdtiBudget;
             }
-            require constraint post_onBrakeOverride : Postcondition {
-                (receiveBrake.brakePos.stopLightSwitchActive or
-                    receiveBrake.brakePos.brakeTestSwitchActive) implies
-                (DurationOf(overrideOnBrake) <= interventionResponseBudget and
-                    isInState(egasSystem.behavior.normalDriving.driverDemand))
+            require constraint post_externalFaultFtti : FttiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> measuredFrti = enterSafeState.actualFrti;
+                in :>> maxFtti = ftti;
             }
-            require constraint post_onExternalReduction : Postcondition {
-                (not isInState(egasSystem.behavior.safeState) and
-                    not (receiveBrake.brakePos.stopLightSwitchActive or
-                        receiveBrake.brakePos.brakeTestSwitchActive)) implies
-                (DurationOf(reduceByExternalEcu) <= interventionResponseBudget and
-                    isInState(egasSystem.behavior.normalDriving.driverDemand))
+            require constraint post_torqueLimitedEntered : Postcondition {
+                isInState(egasSystem.behavior.safeState.torqueLimited)
             }
         }
 
-        // 6. 제어 흐름 (Deadlock 해소 및 개입 해제 복귀 경로 포함)
-        fork receiveBaseInputs;
-        join baseInputsReady;
-        decide selectTrigger;
-        decide checkExternalValidity;
-        fork sendOverrideOutputs;
-        join overrideOutputsSent;
-        fork sendReducedOutputs;
-        join reducedOutputsSent;
-        merge releaseWaitEntry;
-        merge arbitrationDone;
-
-        first start then receiveBaseInputs;
-        first receiveBaseInputs then receivePedal;
-        first receiveBaseInputs then receiveEngineSensor;
-        first receivePedal then baseInputsReady;
-        first receiveEngineSensor then baseInputsReady;
-
-        first baseInputsReady then selectTrigger;
-
-        // Branch 1: Brake override (Shr-05) -> send override outputs -> wait release -> driverDemand
-        first selectTrigger
-            if isInState(egasSystem.behavior.normalDriving.brakeOverride) then receiveBrake;
-        first receiveBrake then overrideOnBrake;
-        first overrideOnBrake then sendOverrideOutputs;
-        first sendOverrideOutputs then sendOverrideAir;
-        first sendOverrideOutputs then sendOverrideFuel;
-        first sendOverrideAir then overrideOutputsSent;
-        first sendOverrideFuel then overrideOutputsSent;
-        first overrideOutputsSent then releaseWaitEntry;
-
-        // Branch 2: External ECU request -> check validity (Faulty: FSR-04 / Valid: Shr-02)
-        first selectTrigger
-            if not isInState(egasSystem.behavior.normalDriving.brakeOverride)
-                then receiveExternalRequest;
-        first receiveExternalRequest then checkExternalValidity;
-
-        // Branch 2a: Faulty external request -> reject & enterSafeState
-        first checkExternalValidity if isInState(egasSystem.behavior.safeState) then rejectExternal;
-        first rejectExternal then enterSafeState;
-        first enterSafeState then arbitrationDone;
-
-        // Branch 2b: Valid external ECU reduction -> send reduced outputs -> wait release -> driverDemand
-        first checkExternalValidity
-            if isInState(egasSystem.behavior.normalDriving.externalIntervention)
-                then reduceByExternalEcu;
-        first reduceByExternalEcu then sendReducedOutputs;
-        first sendReducedOutputs then sendReducedAir;
-        first sendReducedOutputs then sendReducedFuel;
-        first sendReducedAir then reducedOutputsSent;
-        first sendReducedFuel then reducedOutputsSent;
-        first reducedOutputsSent then releaseWaitEntry;
-
-        // Common release path back to driverDemand
-        first releaseWaitEntry then waitInterventionRelease;
-        first waitInterventionRelease then arbitrationDone;
-        first arbitrationDone then done;
-
-        dependency uc2RefinesReqs
-            from arbitrateTorqueRequests
-            to
-                TorqueInterventionRequirement,
-                BrakeOverrideRequirement,
-                fsr04_ExternalTorqueRequestProtection;
+        dependency uc4RefinesFsr04
+            from protectExternalTorqueRequest
+            to fsr04_ExternalTorqueRequestProtection;
     }
 
     // -------------------------------------------------------------------------
-    // UC3: Monitor and Protect Against Unintended Acceleration
+    // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
     // -------------------------------------------------------------------------
-    use case <UC3> monitorAndProtectTorque : SafetyUseCase {
+    use case <UC5> monitorAndProtectTorque : SafetyUseCase {
         doc
-        /* Core safety capability: prevent unintended vehicle acceleration under sensor,
-         * actuator, torque-excess, or controller faults by detecting/confirming the fault
-         * and transitioning into a controllable safe state within FTTI (FSR-01~03, 05~07).
+        /* Core safety capability (FDTI + Included FRTI -> FTTI): prevent unintended
+         * vehicle acceleration under sensor, actuator, torque-excess, or controller
+         * faults by confirming the fault within FDTI and delegating the safe-state
+         * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
          */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
@@ -423,105 +437,74 @@ package EgasArch_Scn_Scenario {
 
         :>> asil = sg01Asil;
         :>> ftti = sg01Ftti;
+        // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
+
+        // Black-box observable fault lifecycle events for FDTI measurement
+        // (confirmedFault abstracts sensorOrActuatorFault, unintendedAcceleration, or controllerFault)
+        event occurrence faultOnset;
+        event occurrence confirmedFault;
+
+        attribute actualFdti : DurationQuantity = TimeOf(confirmedFault) - TimeOf(faultOnset);
 
         assert constraint inv_systemOperational : Invariant {
             doc
-            /* The EGAS system remains operational with independent monitoring hardware active. */
+            /* The EGAS system remains operational with independent monitoring active. */
             isInState(egasSystem.behavior)
         }
 
-        // 1. 경계 입력 수신 (필수 센서 입력)
-        action receivePedal accept actuation : DriverPedalActuation via egasSystem.driverPedalInput;
-        action receiveEngineSensor accept sensorData : EngineSensorData via egasSystem.sensorInput;
-        action receiveBrake accept brakePos : BrakePedalPosition via egasSystem.brakeInput;
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message pedalInput of DriverPedalActuation
+            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+        message brakeInput of BrakePedalPosition
+            from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
+        message ccRequestInput of CruiseControlRequest
+            from ccLever.ccOutput.ccRequest to egasSystem.cruiseControlInput.ccRequest;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
 
-        // 2. 시스템 내부 기능 수행, 결함 감지/확인(FDTI) 및 Included Safe State UC(FRTI)
-        action deliver : DeliverRequestedPropulsion;
-        action detectFault : DetectAndConfirmFault;
-
+        // 2. Included Safe-State Transition (FRTI Scope)
         include use case enterSafeState :> transitionToSafeState {
             subject :>> egasSystem : EgasSystem;
-            in :>> ucEngineSensor = receiveEngineSensor.sensorData;
+            :>> asil = monitorAndProtectTorque.asil;
+            :>> ftti = monitorAndProtectTorque.ftti;
+            :>> frtiBudget = monitorAndProtectTorque.frtiBudget;
+            in :>> faultConfirmed = monitorAndProtectTorque.confirmedFault;
             in :>> ucCutOffRequired =
                 isInState(egasSystem.behavior.safeState.fuelCutOff) or
                 isInState(egasSystem.behavior.safeState.fullCutOff);
         }
 
-        // 3. 경계 출력 송신 (Normal Path)
-        action sendAirFlow send deliver.airFlow via egasSystem.airIntake to engine;
-        action sendFuelCommand send deliver.fuelCommand via egasSystem.fuelCommand to fuelSystem;
+        // 3. Boundary Message Ordering (Inputs Join -> Fault Onset -> Fault Confirmed -> UC_Common)
+        join inputsReceived;
 
-        // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결
-        message pedalInput of DriverPedalActuation from driver.pedalActuationSent to receivePedal;
-        message brakeInput of BrakePedalPosition from brake.brakePositionSent to receiveBrake;
-        message engineSensorInput of EngineSensorData
-            from engine.engineSensorSent to receiveEngineSensor;
-        message airFlowOutput of IntakeAirFlow from sendAirFlow to engine.airFlowReceived;
-        message fuelCommandOutput of FuelIgnitionCommand
-            from sendFuelCommand to fuelSystem.fuelCommandReceived;
-
-        // 5. 데이터 흐름
-        flow receivePedal.actuation to deliver.driverActuation;
-        flow receiveEngineSensor.sensorData to deliver.engineSensor;
-
-        flow receivePedal.actuation to detectFault.driverActuation;
-        flow receiveEngineSensor.sensorData to detectFault.engineSensor;
-        flow receiveBrake.brakePos to detectFault.brakePosition;
+        first pedalInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then faultOnset;
+        first faultOnset then confirmedFault;
 
         objective protectAgainstUnintendedAccelerationObjective {
             doc
-            /* Prevent unintended acceleration upon confirmed fault by detecting and transitioning
-             * to safeState within FTTI (FDTI + FRTI <= FTTI) and warning the driver.
+            /* Detect and confirm sensor, actuator, torque-excess, or controller faults
+             * within FDTI and reach a controllable safe state within FTTI (FDTI + FRTI <= FTTI).
              */
             assume constraint pre_monitoringActive : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
-            require constraint post_safeStateWithinFtti : Postcondition {
-                isInState(egasSystem.behavior.safeState) and
-                DurationOf(detectFault) + DurationOf(enterSafeState) <= ftti and
-                enterSafeState.ucWarning.warningActive
+            require constraint post_faultDetectionFdti : FdtiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> maxFdti = fdtiBudget;
+            }
+            require constraint post_safeStateWithinFtti : FttiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> measuredFrti = enterSafeState.actualFrti;
+                in :>> maxFtti = ftti;
+            }
+            require constraint post_safeStateEntered : Postcondition {
+                isInState(egasSystem.behavior.safeState)
             }
         }
 
-        // 6. 제어 흐름
-        merge monitorLoop;
-        fork receiveInputs;
-        join inputsReady;
-        decide faultCheck;
-        fork sendNormalOutputs;
-        join normalOutputsSent;
-
-        first start then monitorLoop;
-        first monitorLoop then receiveInputs;
-
-        first receiveInputs then receivePedal;
-        first receiveInputs then receiveEngineSensor;
-        first receiveInputs then receiveBrake;
-        first receivePedal then inputsReady;
-        first receiveEngineSensor then inputsReady;
-        first receiveBrake then inputsReady;
-
-        first inputsReady then deliver;
-        first deliver then detectFault;
-        first detectFault then faultCheck;
-
-        // Normal path: send air & fuel commands and continue monitoring loop
-        first faultCheck
-            if not detectFault.faultConfirmed and isInState(egasSystem.behavior.normalDriving)
-                then sendNormalOutputs;
-        first sendNormalOutputs then sendAirFlow;
-        first sendNormalOutputs then sendFuelCommand;
-        first sendAirFlow then normalOutputsSent;
-        first sendFuelCommand then normalOutputsSent;
-        first normalOutputsSent then monitorLoop;
-
-        // Fault path: execute included transitionToSafeState (handles safe air/fuel & warning)
-        first faultCheck
-            if detectFault.faultConfirmed or isInState(egasSystem.behavior.safeState)
-                then enterSafeState;
-        first enterSafeState then done;
-
-        dependency uc3RefinesFsrs
+        dependency uc5RefinesFsrs
             from monitorAndProtectTorque
             to
                 fsr01_PedalSensorPlausibility,

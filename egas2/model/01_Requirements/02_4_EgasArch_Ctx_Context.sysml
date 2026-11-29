@@ -78,6 +78,7 @@ package EgasArch_Ctx_Context {
     port def DriverBrakeActuationPort {
         doc
         /* 운전자가 브레이크 페달을 물리적으로 조작하는 인터페이스. */
+        in item actuation : DriverBrakeActuation;
     }
 
     // Top-level Vehicle Safe States (Single Source of Truth; Beh_Behavior imports these)
@@ -159,16 +160,6 @@ package EgasArch_Ctx_Context {
         event occurrence controllerFault : ControllerFaultEvent;
         event occurrence interventionReleased : InterventionReleasedEvent;
 
-        // Boundary Message Event Occurrences (Used by EgasArch_Scn_Scenario messages)
-        event occurrence pedalActuationReceived;
-        event occurrence ccRequestReceived;
-        event occurrence brakePositionReceived;
-        event occurrence externalRequestReceived;
-        event occurrence engineSensorReceived;
-        event occurrence airFlowSent;
-        event occurrence fuelCommandSent;
-        event occurrence warningSent;
-
         exhibit state behavior : EgasBehavior;
     }
 
@@ -177,7 +168,6 @@ package EgasArch_Ctx_Context {
         doc
         /* 크루즈 컨트롤 조작 레버 (옵션, EGAS v6.0 Fig 1). */
         port ccOutput : ~CruiseControlPort;
-        event occurrence ccRequestSent;
     }
 
     part def Brake {
@@ -185,15 +175,12 @@ package EgasArch_Ctx_Context {
         /* 제동 의지를 ECU에 전달하는 브레이크 시스템/스위치 (EGAS v6.0 Fig 1). */
         port driverInput : DriverBrakeActuationPort;
         port brakeOutput : ~BrakeInputPort;
-        event occurrence brakeActuationReceived;
-        event occurrence brakePositionSent;
     }
 
     part def AddEcu {
         doc
         /* 외부 제어기(TCU, ESP, AC 등)로 ECU에 토크 개입을 요청한다 (EGAS v6.0 Fig 1). */
         port requestOutput : ~TorqueInterventionPort;
-        event occurrence externalRequestSent;
     }
 
     part def Engine {
@@ -203,22 +190,18 @@ package EgasArch_Ctx_Context {
          */
         port sensorOutput : ~SensorInputPort;
         port airInput : ~AirIntakePort;
-        event occurrence engineSensorSent;
-        event occurrence airFlowReceived;
     }
 
     part def FuelInjectionIgnitionSystem {
         doc
         /* ECU의 연료 분사·점화 명령을 받는 외부 액추에이터 시스템 (EGAS v6.0 Fig 1). */
         port commandInput : ~FuelCommandPort;
-        event occurrence fuelCommandReceived;
     }
 
     part def DashboardHMI {
         doc
         /* ECU의 경고 상태를 운전자에게 광학적으로 표시한다 (EGAS_e52). */
         port warningInput : ~DashboardPort;
-        event occurrence warningReceived;
     }
 
     // System Context (EGAS-System + External Environment)

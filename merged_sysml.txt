@@ -1226,6 +1226,29 @@ package EgasArch_Shr_Requirement {
         }
     }
 
+    requirement <'Shr-05'> BrakeOverrideRequirement : StakeholderRequirement {
+        doc
+        /* While the vehicle is moving and the driver requests propulsion by accelerator pedal
+         * (or cruise control) while operating the service brake with minimum pedal force,
+         * the system shall give brake priority over propulsion demand and reduce propulsion power
+         * to a controllable maximum limit, independent of input order (EGAS 10.1.2.4).
+         */
+        subject egas : EgasSystem;
+
+        @GoalData {
+            kind = GoalKind::hard;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Brake priority over acceleration is modeled as a nominal arbitration requirement; interventionResponseBudget is pilotAssumed. Pending user approval.";
+        }
+    }
+
     // Derivation traceability: Concerns -> Stakeholder Requirements
     #derivation connection precisionShrFromConcern {
         end #original requirement ::> preciseControlConcern;
@@ -1245,6 +1268,11 @@ package EgasArch_Shr_Requirement {
     #derivation connection complianceShrFromConcern {
         end #original requirement ::> functionalSafetyConcern;
         end #derive requirement ::> FunctionalSafetyComplianceRequirement;
+    }
+
+    #derivation connection brakeOverrideShrFromConcern {
+        end #original requirement ::> torqueArbitrationConcern;
+        end #derive requirement ::> BrakeOverrideRequirement;
     }
 } // package EgasArch_Shr_Requirement
 
@@ -1510,35 +1538,6 @@ package EgasArch_Shr_Fsr {
                 "ASIL B and independent reset / power-stage shutoff (FullCutOff) are given by EGAS (SReq-07, 10.1.5, 11.3); sg01Ftti is pilotAssumed (OI-24). Pending user approval.";
         }
     }
-
-    requirement <'FSR-08'> fsr08_BrakeOverride : FSR {
-        doc
-        /* EGAS 10.1.2.4: While the vehicle is moving and the driver requests propulsion by accelerator pedal (or cruise control) 
-         * while operating the service brake with minimum pedal force, the engine control unit shall reduce propulsion power to a controllable maximum limit,
-         *  independent of input order, and monitor the brake signal input.
-         */
-
-        subject ecu : EngineControlUnit;
-        :>> safetyGoal = sg01;
-        :>> asil = safetyGoal.asil;
-        :>> ftti = safetyGoal.ftti;
-        ref state :>> safeState [1] : TorqueLimited;
-
-        #derivation connection {
-            end #original requirement ::> sg01;
-            end #derive requirement ::> fsr08_BrakeOverride;
-        }
-
-        @SourceRef {
-            document = "EGAS v6.0";
-            itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and brake-override reduction are given by EGAS; no numeric torque limit or reaction time is specified in EGAS, so sg01Ftti is pilotAssumed as the upper bound. Pending user approval.";
-        }
-    }
 } // package EgasArch_Shr_Fsr
 
 ##egas2/model/01_Requirements/03_3_EgasArch_Scn_Scenario.sysml##
@@ -1588,7 +1587,16 @@ package EgasArch_Scn_Scenario {
          * and optically warn the driver upon a confirmed fault (EGAS_e52, EGAS_e87).
          * ASIL and FTTI are governed by the parent SafetyUseCase that includes this UC.
          */
-        subject :>> egasSystem : EgasSystem;
+        subject :>> egasSystem : EgasSystem {
+            perform limitPower;
+            perform cutOff;
+            perform warn;
+            perform sendLimitedAir;
+            perform sendLimitedFuel;
+            perform sendCutOffAir;
+            perform sendCutOffFuel;
+            perform sendDriverWarning;
+        }
         actor engine : Engine;
         actor fuelSystem : FuelInjectionIgnitionSystem;
         actor dashboard : DashboardHMI;
@@ -1618,7 +1626,7 @@ package EgasArch_Scn_Scenario {
 
         bind warn.warning = ucWarning;
 
-        // 2. 경계 출력 송신 (Send Actions — 분기별 송신 포트 + 수신 Actor 명시)
+        // 2. 경계 출력 송신 (Send Actions)
         action sendLimitedAir send limitPower.airFlow via egasSystem.airIntake to engine;
         action sendLimitedFuel send limitPower.fuelCommand via egasSystem.fuelCommand to fuelSystem;
 
@@ -1680,8 +1688,13 @@ package EgasArch_Scn_Scenario {
         /* Nominal capability: respond to the driver's accelerator pedal input by delivering
          * the requested engine torque accurately and predictably.
          */
-
-        subject :>> egasSystem : EgasSystem;
+        subject :>> egasSystem : EgasSystem {
+            perform receivePedal;
+            perform receiveEngineSensor;
+            perform deliver;
+            perform sendAirFlow;
+            perform sendFuelCommand;
+        }
         actor driver : Driver;
         actor engine : Engine;
         actor fuelSystem : FuelInjectionIgnitionSystem;
@@ -1698,18 +1711,18 @@ package EgasArch_Scn_Scenario {
             }
         }
 
-        // 1. 경계 입력 수신 (Accept Actions — 수신 포트 명시)
+        // 1. 경계 입력 수신 (Accept Actions)
         action receivePedal accept pedal : DriverPedalActuation via egasSystem.driverPedalInput;
         action receiveEngineSensor accept sensor : EngineSensorData via egasSystem.sensorInput;
 
-        // 2. 시스템 내부 기능 수행 (EgasArch_Beh_Behavior::DeliverRequestedPropulsion)
+        // 2. 시스템 내부 기능 수행
         action deliver : DeliverRequestedPropulsion;
 
-        // 3. 경계 출력 송신 (Send Actions — 송신 포트 + 수신 Actor 명시)
+        // 3. 경계 출력 송신 (Send Actions)
         action sendAirFlow send deliver.airFlow via egasSystem.airIntake to engine;
         action sendFuelCommand send deliver.fuelCommand via egasSystem.fuelCommand to fuelSystem;
 
-        // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결 (Sequence View 연계)
+        // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결
         message pedalInput of DriverPedalActuation from driver.pedalActuationSent to receivePedal;
         message engineSensorInput of EngineSensorData
             from engine.engineSensorSent to receiveEngineSensor;
@@ -1764,11 +1777,11 @@ package EgasArch_Scn_Scenario {
         /* Arbitration capability: resolve conflicting torque requests from the driver,
          * cruise control, service brake, and external ECUs, operating across normalDriving
          * (externalIntervention, brakeOverride) and safeState on faulty external requests
-         * (SHR-04, FSR-04, FSR-08).
+         * (Shr-02, Shr-05, FSR-04).
          */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
-        actor ccLever : CruiseControlLever;
+        actor ccLever : CruiseControlLever [0..1];
         actor brake : Brake;
         actor externalEcu : AddEcu;
         actor engine : Engine;
@@ -1784,13 +1797,13 @@ package EgasArch_Scn_Scenario {
             isInState(egasSystem.behavior)
         }
 
-        // 1. 경계 입력 수신 (Accept Actions — 수신 포트 명시)
+        // 1. 경계 입력 수신 (기본 입력과 이벤트별 트리거 입력 분리)
         action receivePedal accept actuation : DriverPedalActuation via egasSystem.driverPedalInput;
-        action receiveCcRequest accept cc : CruiseControlRequest via egasSystem.cruiseControlInput;
+        action receiveEngineSensor accept sensorData : EngineSensorData via egasSystem.sensorInput;
         action receiveBrake accept brakePos : BrakePedalPosition via egasSystem.brakeInput;
         action receiveExternalRequest
             accept extReq : TorqueInterventionRequest via egasSystem.torqueIntervention;
-        action receiveEngineSensor accept sensorData : EngineSensorData via egasSystem.sensorInput;
+        action waitInterventionRelease accept rel : InterventionReleasedEvent;
 
         // 2. 시스템 내부 중재/안전 액션 및 Included UC
         action rejectExternal : RejectFaultyExternalRequest;
@@ -1803,7 +1816,7 @@ package EgasArch_Scn_Scenario {
             in :>> ucCutOffRequired = false;
         }
 
-        // 3. 경계 출력 송신 (Send Actions — 분기별 송신 포트 + 수신 Actor 명시)
+        // 3. 경계 출력 송신
         action sendOverrideAir send overrideOnBrake.airFlow via egasSystem.airIntake to engine;
         action sendOverrideFuel
             send overrideOnBrake.fuelCommand via egasSystem.fuelCommand to fuelSystem;
@@ -1814,8 +1827,6 @@ package EgasArch_Scn_Scenario {
 
         // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결
         message pedalInput of DriverPedalActuation from driver.pedalActuationSent to receivePedal;
-        message ccRequestInput of CruiseControlRequest
-            from ccLever.ccRequestSent to receiveCcRequest;
         message pressBrakePedal from driver.brakeActuationSent to brake.brakeActuationReceived;
         message brakeInput of BrakePedalPosition from brake.brakePositionSent to receiveBrake;
         message externalRequestInput of TorqueInterventionRequest
@@ -1831,11 +1842,10 @@ package EgasArch_Scn_Scenario {
         message reducedFuelOutput of FuelIgnitionCommand
             from sendReducedFuel to fuelSystem.fuelCommandReceived;
 
-        // 5. 데이터 흐름 (Accept 출력 -> 중재 액션 입력)
+        // 5. 데이터 흐름
         flow receiveExternalRequest.extReq to rejectExternal.externalRequest;
 
         flow receivePedal.actuation to overrideOnBrake.driverActuation;
-        flow receiveCcRequest.cc to overrideOnBrake.ccRequest;
         flow receiveBrake.brakePos to overrideOnBrake.brakePosition;
         flow receiveEngineSensor.sensorData to overrideOnBrake.engineSensor;
 
@@ -1844,99 +1854,97 @@ package EgasArch_Scn_Scenario {
 
         objective arbitrateTorqueObjective {
             doc
-            /* Enforce brake override, reject faulty external torque-increasing requests within FTTI, and apply valid torque reductions within budget. */
+            /* Enforce brake override priority (Shr-05), reject faulty external torque-increasing requests within FTTI (FSR-04),
+             * and apply valid torque reductions within budget before returning to driver demand on release (Shr-02).
+             */
             assume constraint pre_activeArbitration : Precondition {
-                isInState(egasSystem.behavior.normalDriving) and
-                (receiveBrake.brakePos.stopLightSwitchActive or
-                    receiveCcRequest.cc.active or
-                    isInState(egasSystem.behavior.safeState))
+                isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_onExternalFault : Postcondition {
                 isInState(egasSystem.behavior.safeState) implies
                 (isInState(egasSystem.behavior.safeState.torqueLimited) and
-                    DurationOf(enterSafeState) <= ftti and
+                    DurationOf(rejectExternal) + DurationOf(enterSafeState) <= ftti and
                     enterSafeState.ucWarning.warningActive)
             }
             require constraint post_onBrakeOverride : Postcondition {
-                (isInState(egasSystem.behavior.normalDriving) and
-                    receiveBrake.brakePos.stopLightSwitchActive) implies
-                (isInState(egasSystem.behavior.normalDriving.brakeOverride) and
-                    DurationOf(overrideOnBrake) <= interventionResponseBudget)
+                (receiveBrake.brakePos.stopLightSwitchActive or
+                    receiveBrake.brakePos.brakeTestSwitchActive) implies
+                (DurationOf(overrideOnBrake) <= interventionResponseBudget and
+                    isInState(egasSystem.behavior.normalDriving.driverDemand))
             }
             require constraint post_onExternalReduction : Postcondition {
-                (isInState(egasSystem.behavior.normalDriving) and
-                    not receiveBrake.brakePos.stopLightSwitchActive) implies
-                (isInState(egasSystem.behavior.normalDriving.externalIntervention) and
-                    DurationOf(reduceByExternalEcu) <= interventionResponseBudget)
+                (not isInState(egasSystem.behavior.safeState) and
+                    not (receiveBrake.brakePos.stopLightSwitchActive or
+                        receiveBrake.brakePos.brakeTestSwitchActive)) implies
+                (DurationOf(reduceByExternalEcu) <= interventionResponseBudget and
+                    isInState(egasSystem.behavior.normalDriving.driverDemand))
             }
         }
 
-        // 6. 제어 흐름 (Control Flow)
-        fork receiveInputs;
-        join inputsReady;
-        decide checkArbitrationCase;
+        // 6. 제어 흐름 (Deadlock 해소 및 개입 해제 복귀 경로 포함)
+        fork receiveBaseInputs;
+        join baseInputsReady;
+        decide selectTrigger;
+        decide checkExternalValidity;
         fork sendOverrideOutputs;
         join overrideOutputsSent;
         fork sendReducedOutputs;
         join reducedOutputsSent;
+        merge releaseWaitEntry;
         merge arbitrationDone;
 
-        first start then receiveInputs;
-        first receiveInputs then receivePedal;
-        first receiveInputs then receiveCcRequest;
-        first receiveInputs then receiveBrake;
-        first receiveInputs then receiveExternalRequest;
-        first receiveInputs then receiveEngineSensor;
+        first start then receiveBaseInputs;
+        first receiveBaseInputs then receivePedal;
+        first receiveBaseInputs then receiveEngineSensor;
+        first receivePedal then baseInputsReady;
+        first receiveEngineSensor then baseInputsReady;
 
-        first receivePedal then inputsReady;
-        first receiveCcRequest then inputsReady;
-        first receiveBrake then inputsReady;
-        first receiveExternalRequest then inputsReady;
-        first receiveEngineSensor then inputsReady;
+        first baseInputsReady then selectTrigger;
 
-        first inputsReady then checkArbitrationCase;
-
-        // Branch 1: Faulty external request -> reject & enterSafeState
-        first checkArbitrationCase if isInState(egasSystem.behavior.safeState) then rejectExternal;
-        first rejectExternal then enterSafeState;
-        first enterSafeState then arbitrationDone;
-
-        // Branch 2: Brake override -> send override air & fuel
-        first checkArbitrationCase
-            if (
-                isInState(egasSystem.behavior.normalDriving) and
-                receiveBrake.brakePos.stopLightSwitchActive
-            )
-                then overrideOnBrake;
+        // Branch 1: Brake override (Shr-05) -> send override outputs -> wait release -> driverDemand
+        first selectTrigger
+            if isInState(egasSystem.behavior.normalDriving.brakeOverride) then receiveBrake;
+        first receiveBrake then overrideOnBrake;
         first overrideOnBrake then sendOverrideOutputs;
         first sendOverrideOutputs then sendOverrideAir;
         first sendOverrideOutputs then sendOverrideFuel;
         first sendOverrideAir then overrideOutputsSent;
         first sendOverrideFuel then overrideOutputsSent;
-        first overrideOutputsSent then arbitrationDone;
+        first overrideOutputsSent then releaseWaitEntry;
 
-        // Branch 3: Valid external ECU reduction -> send reduced air & fuel
-        first checkArbitrationCase
-            if (
-                isInState(egasSystem.behavior.normalDriving) and
-                not receiveBrake.brakePos.stopLightSwitchActive
-            )
+        // Branch 2: External ECU request -> check validity (Faulty: FSR-04 / Valid: Shr-02)
+        first selectTrigger
+            if not isInState(egasSystem.behavior.normalDriving.brakeOverride)
+                then receiveExternalRequest;
+        first receiveExternalRequest then checkExternalValidity;
+
+        // Branch 2a: Faulty external request -> reject & enterSafeState
+        first checkExternalValidity if isInState(egasSystem.behavior.safeState) then rejectExternal;
+        first rejectExternal then enterSafeState;
+        first enterSafeState then arbitrationDone;
+
+        // Branch 2b: Valid external ECU reduction -> send reduced outputs -> wait release -> driverDemand
+        first checkExternalValidity
+            if isInState(egasSystem.behavior.normalDriving.externalIntervention)
                 then reduceByExternalEcu;
         first reduceByExternalEcu then sendReducedOutputs;
         first sendReducedOutputs then sendReducedAir;
         first sendReducedOutputs then sendReducedFuel;
         first sendReducedAir then reducedOutputsSent;
         first sendReducedFuel then reducedOutputsSent;
-        first reducedOutputsSent then arbitrationDone;
+        first reducedOutputsSent then releaseWaitEntry;
 
+        // Common release path back to driverDemand
+        first releaseWaitEntry then waitInterventionRelease;
+        first waitInterventionRelease then arbitrationDone;
         first arbitrationDone then done;
 
         dependency uc2RefinesReqs
             from arbitrateTorqueRequests
             to
                 TorqueInterventionRequirement,
-                fsr04_ExternalTorqueRequestProtection,
-                fsr08_BrakeOverride;
+                BrakeOverrideRequirement,
+                fsr04_ExternalTorqueRequestProtection;
     }
 
     // -------------------------------------------------------------------------
@@ -1945,11 +1953,13 @@ package EgasArch_Scn_Scenario {
     use case <UC3> monitorAndProtectTorque : SafetyUseCase {
         doc
         /* Core safety capability: prevent unintended vehicle acceleration under sensor,
-         * actuator, torque-excess, or controller faults by transitioning into a controllable
-         * safe state within FTTI and warning the driver (FSR-01~03, 05~07).
+         * actuator, torque-excess, or controller faults by detecting/confirming the fault
+         * and transitioning into a controllable safe state within FTTI (FSR-01~03, 05~07).
          */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
+        actor brake : Brake;
+        actor ccLever : CruiseControlLever [0..1];
         actor engine : Engine;
         actor fuelSystem : FuelInjectionIgnitionSystem;
         actor dashboard : DashboardHMI;
@@ -1963,12 +1973,14 @@ package EgasArch_Scn_Scenario {
             isInState(egasSystem.behavior)
         }
 
-        // 1. 경계 입력 수신 (Accept Actions — 수신 포트 명시)
+        // 1. 경계 입력 수신 (필수 센서 입력)
         action receivePedal accept actuation : DriverPedalActuation via egasSystem.driverPedalInput;
         action receiveEngineSensor accept sensorData : EngineSensorData via egasSystem.sensorInput;
+        action receiveBrake accept brakePos : BrakePedalPosition via egasSystem.brakeInput;
 
-        // 2. 시스템 내부 기능 수행 및 Included Safe State UC
+        // 2. 시스템 내부 기능 수행, 결함 감지/확인(FDTI) 및 Included Safe State UC(FRTI)
         action deliver : DeliverRequestedPropulsion;
+        action detectFault : DetectAndConfirmFault;
 
         include use case enterSafeState :> transitionToSafeState {
             subject :>> egasSystem : EgasSystem;
@@ -1978,36 +1990,43 @@ package EgasArch_Scn_Scenario {
                 isInState(egasSystem.behavior.safeState.fullCutOff);
         }
 
-        // 3. 경계 출력 송신 (Normal Path — 송신 포트 + 수신 Actor 명시)
+        // 3. 경계 출력 송신 (Normal Path)
         action sendAirFlow send deliver.airFlow via egasSystem.airIntake to engine;
         action sendFuelCommand send deliver.fuelCommand via egasSystem.fuelCommand to fuelSystem;
 
         // 4. Actor Event Occurrence <-> Accept/Send Action 간 Message 연결
         message pedalInput of DriverPedalActuation from driver.pedalActuationSent to receivePedal;
+        message brakeInput of BrakePedalPosition from brake.brakePositionSent to receiveBrake;
         message engineSensorInput of EngineSensorData
             from engine.engineSensorSent to receiveEngineSensor;
         message airFlowOutput of IntakeAirFlow from sendAirFlow to engine.airFlowReceived;
         message fuelCommandOutput of FuelIgnitionCommand
             from sendFuelCommand to fuelSystem.fuelCommandReceived;
 
-        // 5. 데이터 흐름 (Accept 출력 -> DeliverRequestedPropulsion 입력)
+        // 5. 데이터 흐름
         flow receivePedal.actuation to deliver.driverActuation;
         flow receiveEngineSensor.sensorData to deliver.engineSensor;
 
+        flow receivePedal.actuation to detectFault.driverActuation;
+        flow receiveEngineSensor.sensorData to detectFault.engineSensor;
+        flow receiveBrake.brakePos to detectFault.brakePosition;
+
         objective protectAgainstUnintendedAccelerationObjective {
             doc
-            /* Prevent unintended acceleration upon confirmed fault by transitioning to safeState within FTTI and warning the driver. */
+            /* Prevent unintended acceleration upon confirmed fault by detecting and transitioning
+             * to safeState within FTTI (FDTI + FRTI <= FTTI) and warning the driver.
+             */
             assume constraint pre_monitoringActive : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_safeStateWithinFtti : Postcondition {
                 isInState(egasSystem.behavior.safeState) and
-                DurationOf(enterSafeState) <= ftti and
+                DurationOf(detectFault) + DurationOf(enterSafeState) <= ftti and
                 enterSafeState.ucWarning.warningActive
             }
         }
 
-        // 6. 제어 흐름 (Control Flow)
+        // 6. 제어 흐름
         merge monitorLoop;
         fork receiveInputs;
         join inputsReady;
@@ -2020,14 +2039,19 @@ package EgasArch_Scn_Scenario {
 
         first receiveInputs then receivePedal;
         first receiveInputs then receiveEngineSensor;
+        first receiveInputs then receiveBrake;
         first receivePedal then inputsReady;
         first receiveEngineSensor then inputsReady;
+        first receiveBrake then inputsReady;
 
         first inputsReady then deliver;
-        first deliver then faultCheck;
+        first deliver then detectFault;
+        first detectFault then faultCheck;
 
         // Normal path: send air & fuel commands and continue monitoring loop
-        first faultCheck if isInState(egasSystem.behavior.normalDriving) then sendNormalOutputs;
+        first faultCheck
+            if not detectFault.faultConfirmed and isInState(egasSystem.behavior.normalDriving)
+                then sendNormalOutputs;
         first sendNormalOutputs then sendAirFlow;
         first sendNormalOutputs then sendFuelCommand;
         first sendAirFlow then normalOutputsSent;
@@ -2035,7 +2059,9 @@ package EgasArch_Scn_Scenario {
         first normalOutputsSent then monitorLoop;
 
         // Fault path: execute included transitionToSafeState (handles safe air/fuel & warning)
-        first faultCheck if isInState(egasSystem.behavior.safeState) then enterSafeState;
+        first faultCheck
+            if detectFault.faultConfirmed or isInState(egasSystem.behavior.safeState)
+                then enterSafeState;
         first enterSafeState then done;
 
         dependency uc3RefinesFsrs
@@ -2053,6 +2079,7 @@ package EgasArch_Scn_Scenario {
 ##egas2/model/01_Requirements/03_4_EgasArch_Beh_Behavior.sysml##
 package EgasArch_Beh_Behavior {
     private import ScalarValues::*;
+    private import SI::*;
     private import ModelingMetadata::*;
     private import EgasArch_Common_Units::PercentQuantity;
     private import EgasArch_Common_Signals::*;
@@ -2060,7 +2087,15 @@ package EgasArch_Beh_Behavior {
     private import EgasArch_Shr_Requirement::*;
     private import EgasArch_Shr_Fsr::*;
 
-    // System-Level Observable Events (Occurrence Definitions -> allocated to EgasSystem)
+    // System-Level Observable Events
+    occurrence def IgnitionOnEvent {
+        doc
+        /* Terminal 15 (ignition) switched on; system enters normalDriving. */
+    }
+    occurrence def IgnitionOffEvent {
+        doc
+        /* Terminal 15 (ignition) switched off; independent safe engine stop (FSR-06). */
+    }
     occurrence def UnintendedAccelerationEvent {
         doc
         /* Observable onset of impermissible driving torque or unintended vehicle acceleration (EGAS SReq-06). */
@@ -2083,7 +2118,7 @@ package EgasArch_Beh_Behavior {
         /* External torque reduction request or brake override is released. */
     }
 
-    // Externally Observable Black-Box Actions (No responseTime / safeStateReached outputs)
+    // Externally Observable Black-Box Actions
     action def DeliverRequestedPropulsion {
         doc
         /* Delivers air and fuel/ignition commands matching the driver's pedal actuation. */
@@ -2094,11 +2129,21 @@ package EgasArch_Beh_Behavior {
         out trackingError : PercentQuantity;
     }
 
+    action def DetectAndConfirmFault {
+        doc
+        /* Detects and confirms sensor, actuator, torque-excess, or controller faults (FDTI scope; FSR-01~03, 05~07). */
+        in driverActuation : DriverPedalActuation;
+        in engineSensor : EngineSensorData;
+        in brakePosition : BrakePedalPosition [0..1];
+        in ccRequest : CruiseControlRequest [0..1];
+        out faultConfirmed : Boolean;
+    }
+
     action def ApplyBrakeOverride {
         doc
-        /* Limits propulsion power to a controllable maximum while brake and propulsion demand overlap (EGAS 10.1.2.4). */
+        /* Limits propulsion power to a controllable maximum while brake and propulsion demand overlap (Shr-05, EGAS 10.1.2.4). */
         in driverActuation : DriverPedalActuation;
-        in ccRequest : CruiseControlRequest;
+        in ccRequest : CruiseControlRequest [0..1];
         in brakePosition : BrakePedalPosition;
         in engineSensor : EngineSensorData;
         out airFlow : IntakeAirFlow;
@@ -2107,7 +2152,7 @@ package EgasArch_Beh_Behavior {
 
     action def ApplyExternalTorqueReduction {
         doc
-        /* Reduces air and fuel/ignition output per a valid external ECU torque-reduction request (SHR-04). */
+        /* Reduces air and fuel/ignition output per a valid external ECU torque-reduction request (Shr-02). */
         in externalRequest : TorqueInterventionRequest;
         in engineSensor : EngineSensorData;
         out airFlow : IntakeAirFlow;
@@ -2137,7 +2182,7 @@ package EgasArch_Beh_Behavior {
 
     action def WarnDriver {
         doc
-        /* Raises an optical warning on the dashboard HMI upon fault reaction (EGAS_e52). */
+        /* Raises an optical warning on the dashboard HMI upon fault reaction (EGAS_e52; invoked by UC_Common). */
         out warning : DashboardWarning;
     }
 
@@ -2145,13 +2190,18 @@ package EgasArch_Beh_Behavior {
     state def EgasBehavior {
         doc
         /* System-level black-box behavior of the EGAS system:
-         * normalDriving (driverDemand / externalIntervention / brakeOverride)
+         * off, normalDriving (driverDemand / externalIntervention / brakeOverride),
          * and staged safeState (TorqueLimited / FuelCutOff / FullCutOff).
          */
         entry;
-        then normalDriving;
+        then off;
 
-        state normalDriving {
+        state off : OffState {
+            doc
+            /* Ignition off / engine stopped. */
+        }
+
+        state normalDriving : DrivingState {
             doc
             /* Normal vehicle operation: serves driver demand and handles nominal external intervention or brake override. */
             entry;
@@ -2170,17 +2220,19 @@ package EgasArch_Beh_Behavior {
             }
 
             transition enterInterventionByEcu
-                first driverDemand accept req : TorqueInterventionRequest then externalIntervention;
+                first driverDemand
+                accept req : TorqueInterventionRequest
+                if req.requestedTorqueDelta < 0 [N * m] then externalIntervention;
 
             transition enterOverrideByBrakeFromDriver
                 first driverDemand
                 accept brake : BrakePedalPosition
-                if brake.stopLightSwitchActive then brakeOverride;
+                if brake.stopLightSwitchActive or brake.brakeTestSwitchActive then brakeOverride;
 
             transition enterOverrideByBrakeFromIntervention
                 first externalIntervention
                 accept brake : BrakePedalPosition
-                if brake.stopLightSwitchActive then brakeOverride;
+                if brake.stopLightSwitchActive or brake.brakeTestSwitchActive then brakeOverride;
 
             transition returnFromIntervention
                 first externalIntervention accept rel : InterventionReleasedEvent then driverDemand;
@@ -2191,8 +2243,7 @@ package EgasArch_Beh_Behavior {
 
         state safeState : SafeState {
             doc
-            /* Confirmed fault: vehicle is held in a controllable safe state and the driver is warned optically. */
-            entry action warn : WarnDriver;
+            /* Confirmed fault: vehicle is held in a controllable safe state (driver optical warning is handled by UC_Common). */
 
             state torqueLimited : TorqueLimited {
                 do action limitPower : LimitPropulsionPower;
@@ -2209,18 +2260,31 @@ package EgasArch_Beh_Behavior {
                 accept ev : SensorOrActuatorFaultEvent
                 if ev.cutOffRequired then fuelCutOff;
 
+            transition escalateTorqueLimitedToFullCutOff
+                first torqueLimited accept ev : ControllerFaultEvent then fullCutOff;
+
             transition escalateToFullCutOff
                 first fuelCutOff accept ev : ControllerFaultEvent then fullCutOff;
         }
 
-        // Transitions from normalDriving (covers both driverDemand and torqueIntervention) to SafeState
+        // Ignition On / Off transitions
+        transition startDriving first off accept ev : IgnitionOnEvent then normalDriving;
+
+        transition stopFromNormalDriving first normalDriving accept ev : IgnitionOffEvent then off;
+
+        transition stopFromSafeState first safeState accept ev : IgnitionOffEvent then off;
+
+        // Transitions from normalDriving (covers driverDemand, externalIntervention, and brakeOverride) to SafeState
         transition enterTorqueLimitedByExcess
             first normalDriving
             accept ev : UnintendedAccelerationEvent
             then safeState.torqueLimited;
 
         transition enterTorqueLimitedByExternalFault
-            first normalDriving accept ev : ExternalRequestFaultEvent then safeState.torqueLimited;
+            first normalDriving
+            accept ev : ExternalRequestFaultEvent
+            do action rejectExternal : RejectFaultyExternalRequest
+            then safeState.torqueLimited;
 
         transition enterTorqueLimitedBySensorFault
             first normalDriving
@@ -2239,10 +2303,13 @@ package EgasArch_Beh_Behavior {
     state l2Behavior : EgasBehavior;
 
     // Refinement Traceability: Behavior -> Runtime SHRs & All FSRs
-    // (FunctionalSafetyComplianceRequirement is a development process req, not a runtime behavior)
     #refinement dependency behaviorRefinesRuntimeShrs
         from EgasBehavior
-        to SteadyStatePrecisionRequirement, PedalResponseRequirement, TorqueInterventionRequirement;
+        to
+            SteadyStatePrecisionRequirement,
+            PedalResponseRequirement,
+            TorqueInterventionRequirement,
+            BrakeOverrideRequirement;
 
     #refinement dependency behaviorRefinesAllFsrs
         from EgasBehavior
@@ -2253,8 +2320,7 @@ package EgasArch_Beh_Behavior {
             fsr04_ExternalTorqueRequestProtection,
             fsr05_ActuatorErrorDetection,
             fsr06_TorqueExcessSafeState,
-            fsr07_FunctionControllerMonitoring,
-            fsr08_BrakeOverride;
+            fsr07_FunctionControllerMonitoring;
 
     // Action-level fine-grained refinement links
     #refinement dependency deliverRefinesPrecisionShr
@@ -2266,7 +2332,18 @@ package EgasArch_Beh_Behavior {
     #refinement dependency reductionRefinesInterventionShr
         from ApplyExternalTorqueReduction
         to TorqueInterventionRequirement;
-    #refinement dependency brakeOverrideRefinesFsr08 from ApplyBrakeOverride to fsr08_BrakeOverride;
+    #refinement dependency brakeOverrideRefinesShr05
+        from ApplyBrakeOverride
+        to BrakeOverrideRequirement;
+    #refinement dependency detectFaultRefinesDetectionFsrs
+        from DetectAndConfirmFault
+        to
+            fsr01_PedalSensorPlausibility,
+            fsr02_ThrottleSensorPlausibility,
+            fsr03_SensorSystemFaultDetection,
+            fsr05_ActuatorErrorDetection,
+            fsr06_TorqueExcessSafeState,
+            fsr07_FunctionControllerMonitoring;
     #refinement dependency rejectExternalRefinesFsr04
         from RejectFaultyExternalRequest
         to fsr04_ExternalTorqueRequestProtection;

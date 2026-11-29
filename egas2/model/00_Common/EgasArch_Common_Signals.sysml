@@ -12,8 +12,15 @@ package EgasArch_Common_Signals {
     item def DriverPedalActuation {
         doc
         /* Driver -> AccelerationPedal (physical actuation) */
-        attribute pedalTravel : PercentQuantity;
+        attribute accelerationPedalTravel : PercentQuantity;
     }
+
+    item def DriverBrakeActuation {
+        doc
+        /* Driver physical brake pedal actuation (mechanical/human input). */
+        attribute brakePedalTravel : PercentQuantity;
+    }
+
     item def CruiseControlRequest {
         doc
         /* CruiseControlLever (opt) -> ECU (EGAS Fig 1, FSR-03/04/08) */

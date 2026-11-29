@@ -1,0 +1,2354 @@
+##01_EgasArch_Obj_Objective.sysml##
+package EgasArch_Obj_Objective {
+    doc
+    /* 문제: 동시에 상충하는 토크 요구와 결함이 의도하지 않은 가속으로 이어질 수 있다. 아이디어: EGAS가 모든 토크 요구를 중앙에서 안전 우선으로 중재한다. */
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::*;
+
+    requirement def SafeTorqueObjective {
+        doc
+        /* EGAS torque control shall provide the requested torque without unintended acceleration. */
+        @GoalData {
+            kind = GoalKind::hard;
+            refinement = GoalRefinementKind::AND;
+        }
+    }
+
+    requirement def ResponsiveTorqueObjective {
+        doc
+        /* EGAS torque control shall deliver the requested torque precisely and with a predictable pedal response. */
+        @GoalData {
+            kind = GoalKind::soft;
+            refinement = GoalRefinementKind::AND;
+        }
+    }
+} // package EgasArch_Obj_Objective
+
+##02_1_EgasArch_Needs_Concern.sysml##
+package EgasArch_Needs_Concern {
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Obj_Objective::*;
+    private import EgasArch_Needs_Stakeholder::*;
+
+    // hard concerns refine SafeTorqueObjective, soft concerns refine ResponsiveTorqueObjective
+    concern def UnintendedAccelerationConcern :> SafeTorqueObjective {
+        doc
+        /* Occupants and the safety regulator are concerned that the engine accelerates without a driver request. */
+        subject egasSystem;
+        stakeholder driver : Driver;
+        stakeholder safetyRegulator : SafetyRegulator;
+    }
+
+    concern def HardwareFailureConcern :> SafeTorqueObjective {
+        doc
+        /* A sensor or actuator fault shall not cause unintended acceleration; a safe state shall be guaranteed. */
+        subject egasSystem;
+        stakeholder safetyRegulator : SafetyRegulator;
+    }
+
+    concern def FunctionalSafetyConcern :> SafeTorqueObjective {
+        doc
+        /* Compliance with the functional safety standard shall be demonstrated so that faults do not injure people. */
+        subject egasSystem;
+        stakeholder safetyRegulator : SafetyRegulator;
+    }
+
+    concern def TorqueArbitrationConcern :> SafeTorqueObjective {
+        doc
+        /* Conflicting torque requests and simultaneous brake and accelerator operation shall not cost the driver control of the vehicle. */
+        subject egasSystem;
+        stakeholder driver : Driver;
+        stakeholder platformEngineer : PlatformEngineer;
+    }
+
+    concern def PreciseControlConcern :> ResponsiveTorqueObjective {
+        doc
+        /* The error between the requested torque and the engine torque shall be small and without delay. */
+        subject egasSystem;
+        stakeholder driver : Driver;
+    }
+
+    concern def DrivabilityAndResponseConcern :> ResponsiveTorqueObjective {
+        doc
+        /* The vehicle shall respond to pedal input immediately and predictably, without jerk. */
+        subject egasSystem;
+        stakeholder driver : Driver;
+    }
+
+    // Concern usages referenced as #original endpoints in #derivation connections (SG / SHR)
+    concern unintendedAccelerationConcern : UnintendedAccelerationConcern;
+    concern hardwareFailureConcern : HardwareFailureConcern;
+    concern functionalSafetyConcern : FunctionalSafetyConcern;
+    concern torqueArbitrationConcern : TorqueArbitrationConcern;
+    concern preciseControlConcern : PreciseControlConcern;
+    concern drivabilityAndResponseConcern : DrivabilityAndResponseConcern;
+
+    #GoalConflict dependency arbitrationConflictsDrivability
+        from TorqueArbitrationConcern
+        to DrivabilityAndResponseConcern {
+        doc
+        /* Brake override limits output at once and causes jerk. Safety wins; the jerk criterion is waived during the intervention. */
+    }
+    #GoalConflict dependency hardwareFailureConflictsDrivability
+        from HardwareFailureConcern
+        to DrivabilityAndResponseConcern {
+        doc
+        /* A fault reaction cuts air and fuel at once and causes jerk. Safety wins once a critical fault is confirmed. */
+    }
+    #GoalContribution dependency preciseControlSupportsDrivability
+        from PreciseControlConcern
+        to DrivabilityAndResponseConcern {
+        doc
+        /* Less steady-state error and overshoot also reduce jerk during acceleration and deceleration. */
+    }
+} // package EgasArch_Needs_Concern
+
+##02_2_EgasArch_Needs_Stakeholder.sysml##
+package EgasArch_Needs_Stakeholder {
+    enum def StakeholderPriorityKind {
+        enum Critical;
+        enum High;
+        enum Medium;
+        enum Low;
+    }
+
+    part def EgasStakeholder {
+        attribute priority : StakeholderPriorityKind;
+    }
+
+    part def Driver :> EgasStakeholder {
+        private import EgasArch_Ctx_Context::*;
+        doc
+        /* 운전자: 가속, 제동, 크루즈 컨트롤을 직접 조작한다. */
+        :>> priority = StakeholderPriorityKind::Critical;
+        port pedalActuation : ~DriverPedalActuationPort;
+        port brakeActuation : ~DriverBrakeActuationPort;
+        event occurrence pedalActuationSent;
+        event occurrence brakeActuationSent;
+    }
+
+    part def SafetyRegulator :> EgasStakeholder {
+        doc
+        /* 안전 규제 기관: 기능 안전 규격 준수와 결함 시 페일세이프 전환의 신뢰성을 본다. */
+        :>> priority = StakeholderPriorityKind::Critical;
+    }
+
+    part def PlatformEngineer :> EgasStakeholder {
+        doc
+        /* 플랫폼 엔지니어·시스템 아키텍트: 다중 토크 요구를 중재하는 아키텍처를 책임진다. */
+        :>> priority = StakeholderPriorityKind::High;
+    }
+} // package EgasArch_Needs_Stakeholder
+
+##02_3_EgasArch_Safety_Goal.sysml##
+package EgasArch_Safety_Goal {
+    private import RequirementDerivation::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Ctx_Context::*;
+    private import EgasArch_Needs_Concern::*;
+    private import ScalarValues::*;
+
+    attribute def SecRating {
+        attribute severity : SeverityClass;
+        attribute exposure : ExposureClass;
+        attribute controllability : ControllabilityClass;
+    }
+
+    item def HazardousEvent {
+        doc
+        /* One HARA row. rating is left out when EGAS excludes the hazardous event from consideration. */
+        attribute safetyGoalId : SafetyGoalId;
+        attribute hazard : String;
+        attribute asil : AsilLevel;
+        attribute rating : SecRating [0..1];
+        attribute exclusionReason : String [0..1];
+    }
+
+    item haraSz01 : HazardousEvent {
+        attribute :>> safetyGoalId = SafetyGoalId::'SZ-01';
+        attribute :>> hazard = "Unintended vehicle acceleration";
+        attribute :>> asil = AsilLevel::B;
+        attribute :>> rating {
+            attribute :>> severity = SeverityClass::S2;
+            attribute :>> exposure = ExposureClass::E4;
+            attribute :>> controllability = ControllabilityClass::C2;
+            @SourceRef {
+                document = "ISO 26262-3:2018";
+                itemId = "Table 4";
+            }
+            @ValueStatus {
+                status = ValueStatusKind::pilotAssumed;
+                rationale =
+                    "EGAS gives no S/E/C; S2, E4, C2 are chosen so that ISO 26262-3 Table 4 yields the EGAS ASIL B. Pending user approval.";
+            }
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e83";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "The safety goal, hazardous event, and ASIL are given by EGAS.";
+        }
+    }
+
+    item haraSz02 : HazardousEvent {
+        attribute :>> safetyGoalId = SafetyGoalId::'SZ-02';
+        attribute :>> hazard = "Missing vehicle acceleration";
+        attribute :>> asil = AsilLevel::QM;
+        attribute :>> exclusionReason =
+            "Controllable by the driver, so excluded from consideration.";
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e84", "EGAS-e88");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "ASIL QM and the exclusion are given by EGAS; S/E/C are not evaluated.";
+        }
+    }
+
+    item haraSz03 : HazardousEvent {
+        attribute :>> safetyGoalId = SafetyGoalId::'SZ-03';
+        attribute :>> hazard = "Unintended vehicle deceleration";
+        attribute :>> asil = AsilLevel::QM;
+        attribute :>> exclusionReason =
+            "Controllable by the driver, so excluded from consideration.";
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e85", "EGAS-e88");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "ASIL QM and the exclusion are given by EGAS; S/E/C are not evaluated.";
+        }
+    }
+
+    item haraSz04 : HazardousEvent {
+        attribute :>> safetyGoalId = SafetyGoalId::'SZ-04';
+        attribute :>> hazard = "Missing vehicle deceleration";
+        attribute :>> asil = AsilLevel::QM;
+        attribute :>> exclusionReason =
+            "Controllable by the driver, so excluded from consideration.";
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e86", "EGAS-e88");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "ASIL QM and the exclusion are given by EGAS; S/E/C are not evaluated.";
+        }
+    }
+
+    requirement def SafetyGoal {
+        subject egasSystem : EgasSystem;
+        attribute ftti : DurationQuantity;
+        attribute asil : AsilLevel;
+        item hazardousEvent : HazardousEvent;
+        ref state safeState : SafeState [1..*];
+    }
+
+    requirement <sg01> UnintendedAccelerationGoal : SafetyGoal {
+        doc
+        /* Prevent unintended acceleration of the vehicle (EGAS safety goal SZ-01); ASIL and FTTI come from Catalog_SafetyTargets. */
+        frame concern unintendedAcceleration
+            : EgasArch_Needs_Concern::UnintendedAccelerationConcern;
+
+        subject :>> egasSystem : EgasSystem;
+        :>> ftti : DurationQuantity = EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
+        :>> hazardousEvent : HazardousEvent = haraSz01;
+        :>> asil : AsilLevel = hazardousEvent.asil;
+        :>> safeState = (
+            egasSystem.behavior.safeState.torqueLimited, egasSystem.behavior.safeState.fuelCutOff,
+            egasSystem.behavior.safeState.fullCutOff
+        );
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e87";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Covers safeState only; ASIL and FTTI status are in the catalog. EGAS requires a safe state but does not name the stage. 
+                TorqueLimited is a pilot choice and may not remove the hazard if the torque path itself fails; T12 and T19 must confirm. Pending user approval.";
+        }
+    }
+
+    // Derivation traceability: Safety Concerns -> Safety Goal (SG-01)
+    #derivation connection sg01FromUnintendedAcceleration {
+        end #original concern ::> unintendedAccelerationConcern;
+        end #derive requirement ::> sg01;
+    }
+
+    #derivation connection sg01FromHardwareFailure {
+        end #original concern ::> hardwareFailureConcern;
+        end #derive requirement ::> sg01;
+    }
+
+    #derivation connection sg01FromTorqueArbitration {
+        end #original concern ::> torqueArbitrationConcern;
+        end #derive requirement ::> sg01;
+    }
+} // package EgasArch_Safety_Goal
+
+##02_4_EgasArch_Ctx_Context.sysml##
+package EgasArch_Ctx_Context {
+    private import EgasArch_Common_Signals::*;
+    private import EgasArch_Needs_Stakeholder::Driver;
+    private import EgasArch_Beh_Behavior::*;
+
+    // Port Definitions (EGAS-System Boundary & Internal Interfaces)
+
+    port def TorqueMonitorPort {
+        doc
+        /* ECU 내부 감시 포트. 감시 토크 값을 노출하며 EgasContext의 외부 connect 대상이 아니다. */
+    }
+    port def DriverPedalActuationPort {
+        doc
+        /* Driver physical actuation -> AccelerationPedal (mechanical/human input) */
+        in item actuation : DriverPedalActuation;
+    }
+    port def AccelerationInputPort {
+        doc
+        /* Internal EGAS: AccelerationPedal -> EngineControlUnit (PVS1, PVS2) */
+
+        in item pedalPosition : AccelerationPedalPosition;
+    }
+
+    port def ThrottleControlPort {
+        doc
+        /* ECU와 스로틀 밸브 간 제어 명령 및 이중 위치 센서(TPS1/TPS2) 피드백 포트. 
+         * (추후 Common_Signals에 ThrottleCommand / ThrottlePosition 추가 시 item 바인딩)
+         * Internal EGAS: EngineControlUnit <-> ThrottleValve (actuator drive & TPS1/TPS2 feedback)
+         */
+        out item command : ThrottleControlCommand;
+        in item feedback : ThrottlePositionFeedback;
+    }
+
+    port def CruiseControlPort {
+        doc
+        /* 크루즈 컨트롤 레버(옵션) 입력 포트 (EGAS v6.0 Fig 1).
+         * External: Cruise Control Lever (opt) -> EngineControlUnit
+         */
+        in item ccRequest : CruiseControlRequest;
+    }
+
+    port def BrakeInputPort {
+        doc
+        /* External: Brake -> EngineControlUnit */
+        in item brakePosition : BrakePedalPosition;
+    }
+
+    port def SensorInputPort {
+        doc
+        /* External: Engine / Additional Torque-Affecting Sensors -> EngineControlUnit */
+        in item engineSensor : EngineSensorData;
+    }
+
+    port def TorqueInterventionPort {
+        doc
+        /* External: Add. ECU (TCU, ESP, AC, etc.) -> EngineControlUnit */
+        in item torqueRequest : TorqueInterventionRequest;
+    }
+
+    port def AirIntakePort {
+        doc
+        /* External: ThrottleValve -> Engine (air path) */
+        out item airFlow : IntakeAirFlow;
+    }
+
+    port def FuelCommandPort {
+        doc
+        /* External: EngineControlUnit -> Fuel Injection / Ignition System */
+        out item fuelCommand : FuelIgnitionCommand;
+    }
+
+    port def DashboardPort {
+        doc
+        /* External: EngineControlUnit -> Dashboard HMI (EGAS_e52 optical driver warning) */
+        out item warning : DashboardWarning;
+    }
+
+    port def DriverBrakeActuationPort {
+        doc
+        /* 운전자가 브레이크 페달을 물리적으로 조작하는 인터페이스. */
+        in item actuation : DriverBrakeActuation;
+    }
+
+    // Top-level Vehicle Safe States (Single Source of Truth; Beh_Behavior imports these)
+    state def OffState;
+    state def DrivingState;
+    state def SafeState;
+    state def TorqueLimited :> SafeState; // 1단계: 제어 가능한 출력/토크 제한 주행
+    state def FuelCutOff :> SafeState; // 2단계: 추진력 차단 (연료 분사 차단 ICO 등)
+    state def FullCutOff :> SafeState; // 3단계: 출력단 완전 차단 / 엔진 정지 / 시동 차단
+
+    // EGAS-System Internal Subsystems (EGAS v6.0 Chapter 7, EGAS_e74~e78, Fig 1)
+
+    part def AccelerationPedal {
+        doc
+        /* EGAS 내부 서브시스템 (EGAS_e75, SReq-01): 운전자의 가속 조작을 이중 채널(PVS1/PVS2) 신호로 ECU에 전달한다. */
+        port driverInput : DriverPedalActuationPort;
+        port pedalOutput : ~AccelerationInputPort;
+    }
+
+    part def EngineControlUnit {
+        doc
+        /* EGAS 내부 서브시스템 (EGAS_e76, SReq-03~07): 3-Level 모니터링(L1/L2/L3) 및 토크 제어를 수행하는 엔진 제어기. */
+        port torqueMonitor : TorqueMonitorPort;
+        port accelerationInput : AccelerationInputPort;
+        port throttleControl : ThrottleControlPort;
+        port cruiseControlInput : CruiseControlPort;
+        port brakeInput : BrakeInputPort;
+        port sensorInput : SensorInputPort;
+        port torqueIntervention : TorqueInterventionPort;
+        port fuelCommand : FuelCommandPort;
+        port dashboardOutput : DashboardPort;
+    }
+
+    part def ThrottleValve {
+        doc
+        /* EGAS 내부 서브시스템 (EGAS_e77, SReq-02): ECU 명령으로 흡기 공기량을 제어하고 이중 위치 센서(TPS1/TPS2)를 피드백한다. */
+        port throttleControl : ~ThrottleControlPort;
+        port airIntake : AirIntakePort;
+    }
+
+    // System of Interest: EGAS-System (EGAS v6.0 Fig 1 dashed boundary)
+    part def EgasSystem {
+        doc
+        /* EGAS v6.0 Fig 1 기준 시스템 경계: AccelerationPedal, EngineControlUnit, ThrottleValve 3개 서브시스템으로 구성된다. */
+
+        // System Boundary Ports
+        port driverPedalInput : DriverPedalActuationPort;
+        port cruiseControlInput : CruiseControlPort;
+        port brakeInput : BrakeInputPort;
+        port sensorInput : SensorInputPort;
+        port torqueIntervention : TorqueInterventionPort;
+        port airIntake : AirIntakePort;
+        port fuelCommand : FuelCommandPort;
+        port dashboardOutput : DashboardPort;
+
+        // Internal Subsystems (EGAS_e75~e77)
+        part accelerationPedal : AccelerationPedal;
+        part ecu : EngineControlUnit;
+        part throttleValve : ThrottleValve;
+
+        // Boundary Port Delegations
+        bind driverPedalInput = accelerationPedal.driverInput;
+        bind cruiseControlInput = ecu.cruiseControlInput;
+        bind brakeInput = ecu.brakeInput;
+        bind sensorInput = ecu.sensorInput;
+        bind torqueIntervention = ecu.torqueIntervention;
+        bind airIntake = throttleValve.airIntake;
+        bind fuelCommand = ecu.fuelCommand;
+        bind dashboardOutput = ecu.dashboardOutput;
+
+        // Internal Subsystem Interconnections (Fig 1)
+        connect accelerationPedal.pedalOutput to ecu.accelerationInput;
+        connect ecu.throttleControl to throttleValve.throttleControl;
+
+        // Observable System Fault / Mode Events
+        event occurrence unintendedAcceleration : UnintendedAccelerationEvent;
+        event occurrence sensorOrActuatorFault : SensorOrActuatorFaultEvent;
+        event occurrence externalRequestFault : ExternalRequestFaultEvent;
+        event occurrence controllerFault : ControllerFaultEvent;
+        event occurrence interventionReleased : InterventionReleasedEvent;
+
+        exhibit state behavior : EgasBehavior;
+    }
+
+    // External Actors / Systems (Outside EGAS-System Boundary, Fig 1)
+    part def CruiseControlLever {
+        doc
+        /* 크루즈 컨트롤 조작 레버 (옵션, EGAS v6.0 Fig 1). */
+        port ccOutput : ~CruiseControlPort;
+    }
+
+    part def Brake {
+        doc
+        /* 제동 의지를 ECU에 전달하는 브레이크 시스템/스위치 (EGAS v6.0 Fig 1). */
+        port driverInput : DriverBrakeActuationPort;
+        port brakeOutput : ~BrakeInputPort;
+    }
+
+    part def AddEcu {
+        doc
+        /* 외부 제어기(TCU, ESP, AC 등)로 ECU에 토크 개입을 요청한다 (EGAS v6.0 Fig 1). */
+        port requestOutput : ~TorqueInterventionPort;
+    }
+
+    part def Engine {
+        doc
+        /* 추가 토크 영향 센서(엔진 회전수, 부하 등) 정보를 ECU에 전달하고 스로틀 밸브로부터 흡기 공기를 받는 물리적 엔진
+         * (EGAS v6.0 Fig 1: Add. Sensors/Components + Combustion Engine).
+         */
+        port sensorOutput : ~SensorInputPort;
+        port airInput : ~AirIntakePort;
+    }
+
+    part def FuelInjectionIgnitionSystem {
+        doc
+        /* ECU의 연료 분사·점화 명령을 받는 외부 액추에이터 시스템 (EGAS v6.0 Fig 1). */
+        port commandInput : ~FuelCommandPort;
+    }
+
+    part def DashboardHMI {
+        doc
+        /* ECU의 경고 상태를 운전자에게 광학적으로 표시한다 (EGAS_e52). */
+        port warningInput : ~DashboardPort;
+    }
+
+    // System Context (EGAS-System + External Environment)
+    part def EgasContext {
+        doc
+        /* System context aligned with EGAS v6.0 Fig 1: EGAS-System boundary and its external actors. */
+        part egas : EgasSystem;
+        part driver : Driver;
+        part ccLever : CruiseControlLever [0..1];
+        part brake : Brake;
+        part externalEcu : AddEcu;
+        part engine : Engine;
+        part fuelSystem : FuelInjectionIgnitionSystem;
+        part dashboard : DashboardHMI;
+
+        connect driver.pedalActuation to egas.driverPedalInput;
+        connect driver.brakeActuation to brake.driverInput;
+        connect brake.brakeOutput to egas.brakeInput;
+        connect ccLever.ccOutput to egas.cruiseControlInput;
+        connect externalEcu.requestOutput to egas.torqueIntervention;
+        connect engine.sensorOutput to egas.sensorInput;
+        connect egas.airIntake to engine.airInput;
+        connect egas.fuelCommand to fuelSystem.commandInput;
+        connect egas.dashboardOutput to dashboard.warningInput;
+    }
+} // package EgasArch_Ctx_Context
+
+##03_1_EgasArch_Shr_Requirement.sysml##
+package EgasArch_Shr_Requirement {
+    private import RequirementDerivation::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Needs_Concern::*;
+    private import EgasArch_Ctx_Context::*;
+
+    // Nominal & Process Stakeholder Requirements (Functional Safety Requirements are separated in EgasArch_Shr_Fsr)
+
+    requirement def StakeholderRequirement;
+
+    requirement <'Shr-01'> SteadyStatePrecisionRequirement : StakeholderRequirement {
+        doc
+        /* The delivered torque shall track the requested torque in steady state with a small error 
+         * and a small overshoot (legacy SHR-02, SHR-02-1).
+         */
+        subject egas : EgasSystem;
+
+        @GoalData {
+            kind = GoalKind::soft;
+        }
+        @SourceRef {
+            document = "Legacy SHR-02-1 (Tier 1 supplier interview)";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The limit is the pilotAssumed catalog entry steadyStateTrackingLimit; EGAS gives none. The overshoot limit is not set.";
+        }
+    }
+
+    requirement <'Shr-02'> TorqueInterventionRequirement : StakeholderRequirement {
+        doc
+        /* When another ECU requests a nominal torque reduction (e.g., chassis stability control),
+         * the system shall reduce air, fuel, and ignition commands within the intervention response budget 
+         * and return to driver-request control once released (legacy SHR-04, SHR-04-1, SHR-04-2, SHR-04-4). 
+         * Safety protection of external torque-increasing requests is covered by FSR-04.
+         */
+
+        subject egas : EgasSystem;
+
+        @GoalData {
+            kind = GoalKind::hard;
+            refinement = GoalRefinementKind::AND;
+        }
+        @SourceRef {
+            document = "Legacy SHR-04 (chassis control meeting minutes)";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The budget is the pilotAssumed catalog entry interventionResponseBudget; EGAS gives none. The throttle-stuck fallback (legacy SHR-04-3) is demoted.";
+        }
+    }
+
+    requirement <'Shr-03'> PedalResponseRequirement : StakeholderRequirement {
+        doc
+        /* After a pedal input the system shall output the air and the fuel commands within the pedal response budget; 
+         * safety reactions defined in EgasArch_Shr_Fsr take priority (legacy SHR-08).
+         */
+
+        subject egas : EgasSystem;
+
+        @GoalData {
+            kind = GoalKind::soft;
+        }
+        @SourceRef {
+            document = "Legacy SHR-08 (vehicle dynamics and ergonomics guidelines)";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The budget is the pilotAssumed catalog entry pedalResponseBudget; EGAS gives none.";
+        }
+    }
+
+    requirement <'Shr-04'> FunctionalSafetyComplianceRequirement : StakeholderRequirement {
+        doc
+        /* The development of the system shall follow ISO 26262 for the ASIL of the safety goal (legacy SHR-P01). */
+        subject egas : EgasSystem;
+
+        frame concern functionalSafety : FunctionalSafetyConcern;
+
+        @GoalData {
+            kind = GoalKind::hard;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e90";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "EGAS requires implementation to the safety goal ASIL (ASIL B); the legacy ASIL-D text is not carried.";
+        }
+    }
+
+    requirement <'Shr-05'> BrakeOverrideRequirement : StakeholderRequirement {
+        doc
+        /* While the vehicle is moving and the driver requests propulsion by accelerator pedal
+         * (or cruise control) while operating the service brake with minimum pedal force,
+         * the system shall give brake priority over propulsion demand and reduce propulsion power
+         * to a controllable maximum limit, independent of input order (EGAS 10.1.2.4).
+         */
+        subject egas : EgasSystem;
+
+        @GoalData {
+            kind = GoalKind::hard;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Brake priority over acceleration is modeled as a nominal arbitration requirement; interventionResponseBudget is pilotAssumed. Pending user approval.";
+        }
+    }
+
+    // Derivation traceability: Concerns -> Stakeholder Requirements
+    #derivation connection precisionShrFromConcern {
+        end #original requirement ::> preciseControlConcern;
+        end #derive requirement ::> SteadyStatePrecisionRequirement;
+    }
+
+    #derivation connection interventionShrFromConcern {
+        end #original requirement ::> torqueArbitrationConcern;
+        end #derive requirement ::> TorqueInterventionRequirement;
+    }
+
+    #derivation connection pedalResponseShrFromConcern {
+        end #original requirement ::> drivabilityAndResponseConcern;
+        end #derive requirement ::> PedalResponseRequirement;
+    }
+
+    #derivation connection complianceShrFromConcern {
+        end #original requirement ::> functionalSafetyConcern;
+        end #derive requirement ::> FunctionalSafetyComplianceRequirement;
+    }
+
+    #derivation connection brakeOverrideShrFromConcern {
+        end #original requirement ::> torqueArbitrationConcern;
+        end #derive requirement ::> BrakeOverrideRequirement;
+    }
+} // package EgasArch_Shr_Requirement
+
+##03_2_EgasArch_Shr_Fsr.sysml##
+package EgasArch_Shr_Fsr {
+    private import RequirementDerivation::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
+    private import EgasArch_Safety_Goal::*;
+    private import EgasArch_Beh_Behavior::*; // SafeState, TorqueLimited, FuelCutOff, FullCutOff
+    private import EgasArch_Ctx_Context::*; // AccelerationPedal, ThrottleValve, EngineControlUnit, egasSystem
+
+    // Common FSR Definition
+
+    requirement def <FSR> FunctionalSafetyRequirement {
+        ref requirement safetyGoal : SafetyGoal [1];
+        attribute asil : AsilLevel;
+        attribute asilOrigin : AsilOrigin = AsilOrigin::inherited;
+        attribute ftti : DurationQuantity [0..1];
+        ref state safeState : SafeState [0..*];
+
+        @GoalData {
+            kind = GoalKind::hard;
+        }
+    }
+
+    requirement <'FSR-01'> fsr01_PedalSensorPlausibility : FSR {
+        doc
+        /* EGAS SReq-01: The accelerator pedal sensor assembly shall provide redundant, plausibility-checkable signals 
+         * to enable fault detection of driver demand.
+         */
+
+        subject pedal : AccelerationPedal;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr01_PedalSensorPlausibility;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e95", "EGAS-e105");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Component allocation (Drive pedal) and ASIL B (EGAS_e90) are directly given by EGAS.";
+        }
+    }
+
+    requirement <'FSR-02'> fsr02_ThrottleSensorPlausibility : FSR {
+        doc
+        /* EGAS SReq-02: The throttle valve sensor assembly (gasoline air-measured systems) shall provide redundant, 
+         * plausibility-checkable position signals to enable fault detection.
+         */
+
+        subject throttle : ThrottleValve;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr02_ThrottleSensorPlausibility;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e112");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Component allocation (Throttle valve) and ASIL B (EGAS_e90) are directly given by EGAS; applies to gasoline air-measured systems.";
+        }
+    }
+
+    requirement <'FSR-03'> fsr03_SensorSystemFaultDetection : FSR {
+        doc
+        /* EGAS SReq-03: The engine control unit shall detect faults in torque-affecting sensors 
+         * (accelerator pedal, throttle position, brake, cruise lever, etc.) via plausibility checks and, once confirmed, enter the applicable limp-home 
+         * or safe state within the FTTI of SG-01.
+         */
+
+        subject ecu : EngineControlUnit;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+        ref state :>> safeState [1..*] : SafeState;
+        attribute torqueLimit : TorqueQuantity = limpHomeTorqueLimit;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr03_SensorSystemFaultDetection;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e107", "EGAS-e445", "EGAS-e446", "EGAS-e447", "EGAS-e448", "EGAS-e449",
+                "EGAS-e450", "EGAS-e451", "EGAS-e452", "EGAS-e453", "EGAS-e454", "EGAS-e455",
+                "EGAS-e456", "EGAS-e457", "EGAS-e458", "EGAS-e459", "EGAS-e460", "EGAS-e461",
+                "EGAS-e462", "EGAS-e463", "EGAS-e464", "EGAS-e465", "EGAS-e468", "EGAS-e469",
+                "EGAS-e470", "EGAS-e471", "EGAS-e472", "EGAS-e473", "EGAS-e474", "EGAS-e475",
+                "EGAS-e476", "EGAS-e477", "EGAS-e478", "EGAS-e479", "EGAS-e480", "EGAS-e481",
+                "EGAS-e482", "EGAS-e483", "EGAS-e484", "EGAS-e485", "EGAS-e486", "EGAS-e487",
+                "EGAS-e504", "EGAS-e505", "EGAS-e506"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B and sensor fault reactions (PVS limp-home/idle, TPS limp-home/ICO, brake CC switch-off) are given by EGAS; limpHomeTorqueLimit and sg01Ftti are pilotAssumed (OI-07, OI-10). Pending user approval.";
+        }
+    }
+
+    requirement <'FSR-04'> fsr04_ExternalTorqueRequestProtection : FSR {
+        doc
+        /* EGAS SReq-04: The engine control unit shall protect torque-affecting requests received from external ECUs 
+         * (e.g., cruise control, ESP, AC, transmission) in the ECU network by checking transmission path 
+         * and actuality, and inhibit faulty or missing torque-increasing requests within the FTTI of SG-01.
+         */
+
+        subject ecu : EngineControlUnit;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+        ref state :>> safeState [1] : TorqueLimited;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr04_ExternalTorqueRequestProtection;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e51", "EGAS-e108", "EGAS-e148", "EGAS-e494", "EGAS-e495", "EGAS-e496",
+                "EGAS-e508", "EGAS-e509"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B and request inhibition are given by EGAS (SReq-04, 11.1.3, 11.2); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
+        }
+    }
+
+    requirement <'FSR-05'> fsr05_ActuatorErrorDetection : FSR {
+        doc
+        /* EGAS SReq-05: The engine control unit shall detect actuator errors (e.g., throttle-valve regulator/clamping/output-stage faults, 
+         * fuel quantity faults) via plausibility checks and transition to the safe state (e.g., irreversible ICO and throttle actuator currentless) within the FTTI of SG-01.
+         */
+
+        subject ecu : EngineControlUnit;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+        ref state :>> safeState [1] : FuelCutOff;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr05_ActuatorErrorDetection;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489", "EGAS-e490", "EGAS-e491",
+                "EGAS-e492", "EGAS-e493"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B and irreversible ICO / currentless throttle reaction are given by EGAS (SReq-05, 11.1.2); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
+        }
+    }
+
+    requirement <'FSR-06'> fsr06_TorqueExcessSafeState : FSR {
+        doc
+        /* EGAS SReq-06: The engine control unit shall implement an independent safety concept (central functional monitoring) 
+         * that detects and confirms impermissible high driving torque or unintended acceleration, monitors programming and power supply, supports independent safe engine stop on ignition off (T15=off), transitions to a safe state within the FTTI of SG-01, and informs the driver when required.
+         */
+
+        subject ecu : EngineControlUnit;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+        ref state :>> safeState [1..*] : SafeState;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr06_TorqueExcessSafeState;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440",
+                "EGAS-e441", "EGAS-e497", "EGAS-e498", "EGAS-e499", "EGAS-e500", "EGAS-e501",
+                "EGAS-e502", "EGAS-e503"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B and staged fault reactions (torque limit, ICO, output-stage shutoff/reset, boot block, safe engine stop) are given by EGAS; sg01Ftti is pilotAssumed (OI-07; EGAS_e435 gives 500 ms only as a torque-monitoring detection-to-reaction-start benchmark). Pending user approval.";
+        }
+    }
+
+    requirement <'FSR-07'> fsr07_FunctionControllerMonitoring : FSR {
+        doc
+        /* EGAS SReq-07: The engine control unit shall independently monitor the function controller (Level 3 controller monitoring) 
+         * and trigger reset or irreversible power-output-stage shut-off independently of the function controller within the FTTI of SG-01.
+         */
+
+        subject ecu : EngineControlUnit;
+        :>> safetyGoal = sg01;
+        :>> asil = safetyGoal.asil;
+        :>> ftti = safetyGoal.ftti;
+        ref state :>> safeState [1] : FullCutOff;
+
+        #derivation connection {
+            end #original requirement ::> sg01;
+            end #derive requirement ::> fsr07_FunctionControllerMonitoring;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e111", "EGAS-e117", "EGAS-e118", "EGAS-e119", "EGAS-e120", "EGAS-e121",
+                "EGAS-e122", "EGAS-e123", "EGAS-e124", "EGAS-e125", "EGAS-e126", "EGAS-e127",
+                "EGAS-e128", "EGAS-e333", "EGAS-e334", "EGAS-e335", "EGAS-e336", "EGAS-e337",
+                "EGAS-e338", "EGAS-e339", "EGAS-e340", "EGAS-e341", "EGAS-e342", "EGAS-e343",
+                "EGAS-e344", "EGAS-e345", "EGAS-e346", "EGAS-e347", "EGAS-e348", "EGAS-e349",
+                "EGAS-e350", "EGAS-e351", "EGAS-e352", "EGAS-e353", "EGAS-e354", "EGAS-e355",
+                "EGAS-e356", "EGAS-e357", "EGAS-e358", "EGAS-e359", "EGAS-e360", "EGAS-e361",
+                "EGAS-e362", "EGAS-e363", "EGAS-e364", "EGAS-e365", "EGAS-e366", "EGAS-e367",
+                "EGAS-e368", "EGAS-e369", "EGAS-e370", "EGAS-e371", "EGAS-e372", "EGAS-e373",
+                "EGAS-e374", "EGAS-e375", "EGAS-e376", "EGAS-e377", "EGAS-e378", "EGAS-e379",
+                "EGAS-e380", "EGAS-e381", "EGAS-e382", "EGAS-e383", "EGAS-e384", "EGAS-e385",
+                "EGAS-e386", "EGAS-e387", "EGAS-e388", "EGAS-e389", "EGAS-e390", "EGAS-e391",
+                "EGAS-e392", "EGAS-e393", "EGAS-e394", "EGAS-e395", "EGAS-e396", "EGAS-e397",
+                "EGAS-e398", "EGAS-e399", "EGAS-e400", "EGAS-e401", "EGAS-e402", "EGAS-e403",
+                "EGAS-e404", "EGAS-e405", "EGAS-e406", "EGAS-e407", "EGAS-e408", "EGAS-e409",
+                "EGAS-e410", "EGAS-e411", "EGAS-e412", "EGAS-e413", "EGAS-e414", "EGAS-e415",
+                "EGAS-e416", "EGAS-e417", "EGAS-e418", "EGAS-e419", "EGAS-e420", "EGAS-e421",
+                "EGAS-e422", "EGAS-e423", "EGAS-e424", "EGAS-e425", "EGAS-e426", "EGAS-e427",
+                "EGAS-e428", "EGAS-e429", "EGAS-e430", "EGAS-e558", "EGAS-e559", "EGAS-e560",
+                "EGAS-e561", "EGAS-e562", "EGAS-e563", "EGAS-e564", "EGAS-e565", "EGAS-e566",
+                "EGAS-e567", "EGAS-e568", "EGAS-e569", "EGAS-e570"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B and independent reset / power-stage shutoff (FullCutOff) are given by EGAS (SReq-07, 10.1.5, 11.3); sg01Ftti is pilotAssumed (OI-24). Pending user approval.";
+        }
+    }
+} // package EgasArch_Shr_Fsr
+
+##03_3_EgasArch_Scn_Scenario.sysml##
+package EgasArch_Scn_Scenario {
+    private import ScalarValues::*;
+    private import Occurrences::Occurrence;
+    private import Time::TimeOf;
+    private import EgasArch_Common_Enums::AsilLevel;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Signals::*;
+    private import EgasArch_Common_Catalog_SafetyTargets::*;
+    private import EgasArch_Common_Catalog_RequirementTargets::*;
+    private import EgasArch_Needs_Stakeholder::Driver;
+    private import EgasArch_Ctx_Context::*;
+    private import EgasArch_Shr_Requirement::*;
+    private import EgasArch_Shr_Fsr::*;
+    private import EgasArch_Beh_Behavior::*;
+    private import EgasArch_Common_Calc::*;
+
+    // -------------------------------------------------------------------------
+    // Constraint Definitions (Pre/Post/Invariant & ISO 26262 Safety Timing)
+    // -------------------------------------------------------------------------
+    constraint def Precondition;
+    constraint def Postcondition;
+    constraint def Invariant;
+
+    constraint def FdtiConstraint {
+        doc
+        /* Fault Detection Time Interval (FDTI): elapsed time from fault onset
+         * (or faulty boundary input arrival) to confirmed fault detection shall
+         * not exceed the allocated FDTI budget.
+         */
+        in measuredFdti : DurationQuantity;
+        in maxFdti : DurationQuantity;
+        measuredFdti <= maxFdti
+    }
+
+    constraint def FrtiConstraint {
+        doc
+        /* Fault Reaction Time Interval (FRTI): elapsed time from confirmed fault
+         * until the transition to the safe state is completed (including safe-state
+         * boundary actuation/warning and safe-state entry) shall not exceed the
+         * allocated FRTI budget.
+         */
+        in measuredFrti : DurationQuantity;
+        in maxFrti : DurationQuantity;
+        measuredFrti <= maxFrti
+    }
+
+    constraint def FttiConstraint {
+        doc
+        /* Fault Tolerant Time Interval (FTTI): combined FDTI + FRTI shall not
+         * exceed the safety goal FTTI (ISO 26262-1).
+         */
+        in measuredFdti : DurationQuantity;
+        in measuredFrti : DurationQuantity;
+        in maxFtti : DurationQuantity;
+        measuredFdti + measuredFrti <= maxFtti
+    }
+
+    // -------------------------------------------------------------------------
+    // Use Case Templates (Pure Black-Box System Level)
+    // -------------------------------------------------------------------------
+    use case def <NominalUC> NominalUseCase {
+        doc
+        /* Template for nominal black-box operational capabilities of the EGAS system. */
+        subject egasSystem : EgasSystem;
+    }
+
+    use case def <SafetyUC> SafetyUseCase {
+        doc
+        /* Template for safety-critical black-box operational capabilities subject
+         * to ISO 26262 ASIL and FTTI/FDTI/FRTI timing constraints.
+         */
+        subject egasSystem : EgasSystem;
+        attribute asil : AsilLevel;
+        attribute ftti : DurationQuantity;
+        attribute fdtiBudget : DurationQuantity [0..1];
+        attribute frtiBudget : DurationQuantity [0..1];
+    }
+
+    // -------------------------------------------------------------------------
+    // UC_Common: Safe State Transition & Driver Warning (FRTI Scope)
+    // -------------------------------------------------------------------------
+    use case <UC_Common> transitionToSafeState : SafetyUseCase {
+        doc
+        /* Reusable black-box safety capability (FRTI scope): upon a confirmed fault,
+         * limit or cut off propulsion output at the EGAS boundary ports, optically
+         * warn the driver (EGAS_e52, EGAS_e87), and complete transition into the
+         * safe state within FRTI.
+         * ASIL, FTTI, and FRTI budget are governed by the parent SafetyUseCase.
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+        actor dashboard : DashboardHMI;
+
+        // Boundary trigger & stage parameters from parent SafetyUseCase (UC4 / UC5)
+        in ref faultConfirmed : Occurrence;
+        in attribute ucCutOffRequired : Boolean;
+
+        // Black-box milestone marking completion of transition into the safe state
+        event occurrence safeStateReached;
+
+        // FRTI: elapsed time from fault confirmation until safe-state transition completes
+        out attribute actualFrti : DurationQuantity =
+            TimeOf(safeStateReached) - TimeOf(faultConfirmed);
+
+        assert constraint inv_systemOperational : Invariant {
+            doc
+            /* EGAS power supply and safety reaction paths remain operational. */
+            isInState(egasSystem.behavior)
+        }
+
+        // 1. Boundary Messages (EGAS Output Ports -> External Actuator & HMI Input Ports)
+        message safeAirOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message safeFuelOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+        message driverWarningOutput of DashboardWarning
+            from egasSystem.dashboardOutput.warning to dashboard.warningInput.warning;
+
+        // 2. Boundary Message Ordering (Fault Confirmation -> Safe-State Outputs -> Safe State Reached)
+        fork sendSafeOutputs;
+        join safeOutputsSent;
+
+        first faultConfirmed then sendSafeOutputs;
+        first sendSafeOutputs then safeAirOutput;
+        first sendSafeOutputs then safeFuelOutput;
+        first sendSafeOutputs then driverWarningOutput;
+        first safeAirOutput then safeOutputsSent;
+        first safeFuelOutput then safeOutputsSent;
+        first driverWarningOutput then safeOutputsSent;
+        first safeOutputsSent then safeStateReached;
+
+        // 3. FRTI Completion Bound (safeStateReached occurs only after safeState entry;
+        //    message completion is already enforced by join safeOutputsSent above)
+        assert constraint frtiCompletionBound {
+            TimeOf(safeStateReached) >= TimeOf(egasSystem.behavior.safeState)
+        }
+
+        objective reachSafeStateObjective {
+            doc
+            /* Complete transition to the applicable safe state and warn the driver within FRTI. */
+            require constraint post_safeStateReached : Postcondition {
+                (ucCutOffRequired implies
+                    (isInState(egasSystem.behavior.safeState.fuelCutOff) or
+                        isInState(egasSystem.behavior.safeState.fullCutOff))) and
+                (not ucCutOffRequired implies
+                    isInState(egasSystem.behavior.safeState.torqueLimited))
+            }
+            require constraint post_frtiWithinBudget : FrtiConstraint {
+                in :>> measuredFrti = actualFrti;
+                in :>> maxFrti = frtiBudget;
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
+    // -------------------------------------------------------------------------
+    use case <UC1> deliverDriverTorque : NominalUseCase {
+        doc
+        /* Nominal black-box capability: respond to the driver's accelerator pedal
+         * input by delivering air and fuel/ignition commands accurately and within
+         * the pedal response budget (Shr-01, Shr-03).
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor driver : Driver;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+
+        // Externally observable steady-state torque tracking error
+        attribute steadyStateTrackingError : PercentQuantity;
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message pedalInput of DriverPedalActuation
+            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+        message airFlowOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message fuelCommandOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+
+        // 2. Boundary Message Ordering (Inputs -> Join -> Fork -> Outputs)
+        join inputsReceived;
+        fork sendOutputs;
+
+        first pedalInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then sendOutputs;
+        first sendOutputs then airFlowOutput;
+        first sendOutputs then fuelCommandOutput;
+
+        objective deliverDriverTorqueObjective {
+            doc
+            /* Track driver torque demand in steady state and output air/fuel commands
+             * within the pedal response budget (measured from pedalInput arrival at EGAS).
+             */
+            assume constraint pre_drivingMode : Precondition {
+                isInState(egasSystem.behavior.normalDriving.driverDemand)
+            }
+            require constraint post_nominalDelivery : Postcondition {
+                // Note: TimeOf(m.endShot) is equivalent to TimeOf(m) + DurationOf(m)
+                TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                steadyStateTrackingError <= steadyStateTrackingLimit
+            }
+        }
+
+        dependency uc1RefinesShrs
+            from deliverDriverTorque
+            to SteadyStatePrecisionRequirement, PedalResponseRequirement;
+    }
+
+    // -------------------------------------------------------------------------
+    // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
+    // -------------------------------------------------------------------------
+    use case <UC2> overrideTorqueOnBrake : NominalUseCase {
+        doc
+        /* Nominal arbitration capability: while the driver requests propulsion by
+         * accelerator pedal (or cruise control) and operates the service brake,
+         * give brake priority, limit propulsion power within the intervention
+         * response budget, and return to driver demand on release (Shr-05).
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor driver : Driver;
+        actor ccLever : CruiseControlLever [0..1];
+        actor brake : Brake;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message pedalInput of DriverPedalActuation
+            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+        message ccRequestInput of CruiseControlRequest
+            from ccLever.ccOutput.ccRequest to egasSystem.cruiseControlInput.ccRequest;
+        message pressBrakePedal of DriverBrakeActuation
+            from driver.brakeActuation.actuation to brake.driverInput.actuation;
+        message brakeInput of BrakePedalPosition
+            from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+
+        message airFlowOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message fuelCommandOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+
+        // 2. Boundary Message Ordering (Brake Actuation -> Inputs Join -> Outputs Fork/Join -> Release)
+        join inputsReceived;
+        fork sendOutputs;
+        join outputsSent;
+
+        first pressBrakePedal then brakeInput;
+        first pedalInput then inputsReceived;
+        first brakeInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then sendOutputs;
+        first sendOutputs then airFlowOutput;
+        first sendOutputs then fuelCommandOutput;
+        first airFlowOutput then outputsSent;
+        first fuelCommandOutput then outputsSent;
+        first outputsSent then egasSystem.interventionReleased;
+
+        objective overrideTorqueOnBrakeObjective {
+            doc
+            /* Enforce brake override priority within interventionResponseBudget and
+             * return to driverDemand once brake override is released (Shr-05).
+             */
+            assume constraint pre_normalDriving : Precondition {
+                isInState(egasSystem.behavior.normalDriving)
+            }
+            require constraint post_brakeOverrideResponse : Postcondition {
+                TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot) <= interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot) <=
+                interventionResponseBudget and
+                isInState(egasSystem.behavior.normalDriving.driverDemand)
+            }
+        }
+
+        dependency uc2RefinesShr05 from overrideTorqueOnBrake to BrakeOverrideRequirement;
+    }
+
+    // -------------------------------------------------------------------------
+    // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
+    // -------------------------------------------------------------------------
+    use case <UC3> handleExternalTorqueIntervention : NominalUseCase {
+        doc
+        /* Nominal arbitration capability: upon a valid torque reduction request from
+         * an external ECU (e.g., ESP, TCU, AC), reduce air and fuel/ignition commands
+         * within the intervention response budget and return to driver demand once
+         * released (Shr-02).
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor externalEcu : AddEcu;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message externalRequestInput of TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+        message airFlowOutput of IntakeAirFlow
+            from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
+        message fuelCommandOutput of FuelIgnitionCommand
+            from egasSystem.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+
+        // 2. Boundary Message Ordering (Inputs Join -> Outputs Fork/Join -> Release)
+        join inputsReceived;
+        fork sendOutputs;
+        join outputsSent;
+
+        first externalRequestInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then sendOutputs;
+        first sendOutputs then airFlowOutput;
+        first sendOutputs then fuelCommandOutput;
+        first airFlowOutput then outputsSent;
+        first fuelCommandOutput then outputsSent;
+        first outputsSent then egasSystem.interventionReleased;
+
+        objective handleExternalTorqueInterventionObjective {
+            doc
+            /* Apply valid external torque reduction within interventionResponseBudget
+             * and return to driverDemand upon release (Shr-02).
+             */
+            assume constraint pre_normalDriving : Precondition {
+                isInState(egasSystem.behavior.normalDriving)
+            }
+            require constraint post_externalReductionResponse : Postcondition {
+                TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
+                isInState(egasSystem.behavior.normalDriving.driverDemand)
+            }
+        }
+
+        dependency uc3RefinesShr02
+            from handleExternalTorqueIntervention
+            to TorqueInterventionRequirement;
+    }
+
+    // -------------------------------------------------------------------------
+    // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
+    // -------------------------------------------------------------------------
+    use case <UC4> protectExternalTorqueRequest : SafetyUseCase {
+        doc
+        /* Safety capability (FDTI + Included FRTI -> FTTI): detect and inhibit a
+         * faulty, corrupted, or missing torque-increasing request from an external
+         * ECU within FDTI and transition to safeState.torqueLimited via UC_Common
+         * within FTTI (FSR-04).
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor externalEcu : AddEcu;
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+        actor dashboard : DashboardHMI;
+
+        :>> asil = sg01Asil;
+        :>> ftti = sg01Ftti;
+        // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
+
+        // FDTI measurement: faulty external request arrival at EGAS -> fault confirmed
+        attribute actualFdti : DurationQuantity =
+            TimeOf(egasSystem.externalRequestFault) - TimeOf(externalRequestInput.endShot);
+
+        assert constraint inv_systemOperational : Invariant {
+            doc
+            /* The EGAS system remains operational throughout fault detection and transition. */
+            isInState(egasSystem.behavior)
+        }
+
+        // 1. Boundary Message (Port-to-Port Item Transfer)
+        message externalRequestInput of TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
+
+        // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
+        include use case enterSafeState :> transitionToSafeState {
+            subject :>> egasSystem : EgasSystem;
+            :>> asil = protectExternalTorqueRequest.asil;
+            :>> ftti = protectExternalTorqueRequest.ftti;
+            :>> frtiBudget = protectExternalTorqueRequest.frtiBudget;
+            in :>> faultConfirmed = egasSystem.externalRequestFault;
+            in :>> ucCutOffRequired = false;
+        }
+
+        // 3. Boundary Message Ordering (External Request -> Fault Confirmed -> UC_Common)
+        first externalRequestInput then egasSystem.externalRequestFault;
+
+        objective protectExternalTorqueRequestObjective {
+            doc
+            /* Confirm faulty external torque-increasing request within FDTI and reach
+             * safeState.torqueLimited within FTTI (FDTI + FRTI <= FTTI).
+             */
+            assume constraint pre_normalDriving : Precondition {
+                isInState(egasSystem.behavior.normalDriving)
+            }
+            require constraint post_externalFaultFdti : FdtiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> maxFdti = fdtiBudget;
+            }
+            require constraint post_externalFaultFtti : FttiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> measuredFrti = enterSafeState.actualFrti;
+                in :>> maxFtti = ftti;
+            }
+            require constraint post_torqueLimitedEntered : Postcondition {
+                isInState(egasSystem.behavior.safeState.torqueLimited)
+            }
+        }
+
+        dependency uc4RefinesFsr04
+            from protectExternalTorqueRequest
+            to fsr04_ExternalTorqueRequestProtection;
+    }
+
+    // -------------------------------------------------------------------------
+    // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
+    // -------------------------------------------------------------------------
+    use case <UC5> monitorAndProtectTorque : SafetyUseCase {
+        doc
+        /* Core safety capability (FDTI + Included FRTI -> FTTI): prevent unintended
+         * vehicle acceleration under sensor, actuator, torque-excess, or controller
+         * faults by confirming the fault within FDTI and delegating the safe-state
+         * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
+         */
+        subject :>> egasSystem : EgasSystem;
+        actor driver : Driver;
+        actor brake : Brake;
+        actor ccLever : CruiseControlLever [0..1];
+        actor engine : Engine;
+        actor fuelSystem : FuelInjectionIgnitionSystem;
+        actor dashboard : DashboardHMI;
+
+        :>> asil = sg01Asil;
+        :>> ftti = sg01Ftti;
+        // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
+
+        // Black-box observable fault lifecycle events for FDTI measurement
+        // (confirmedFault abstracts sensorOrActuatorFault, unintendedAcceleration, or controllerFault)
+        event occurrence faultOnset;
+        event occurrence confirmedFault;
+
+        attribute actualFdti : DurationQuantity = TimeOf(confirmedFault) - TimeOf(faultOnset);
+
+        assert constraint inv_systemOperational : Invariant {
+            doc
+            /* The EGAS system remains operational with independent monitoring active. */
+            isInState(egasSystem.behavior)
+        }
+
+        // 1. Boundary Messages (Port-to-Port Item Transfers)
+        message pedalInput of DriverPedalActuation
+            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+        message brakeInput of BrakePedalPosition
+            from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
+        message ccRequestInput of CruiseControlRequest
+            from ccLever.ccOutput.ccRequest to egasSystem.cruiseControlInput.ccRequest;
+        message engineSensorInput of EngineSensorData
+            from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
+
+        // 2. Included Safe-State Transition (FRTI Scope)
+        include use case enterSafeState :> transitionToSafeState {
+            subject :>> egasSystem : EgasSystem;
+            :>> asil = monitorAndProtectTorque.asil;
+            :>> ftti = monitorAndProtectTorque.ftti;
+            :>> frtiBudget = monitorAndProtectTorque.frtiBudget;
+            in :>> faultConfirmed = monitorAndProtectTorque.confirmedFault;
+            in :>> ucCutOffRequired =
+                isInState(egasSystem.behavior.safeState.fuelCutOff) or
+                isInState(egasSystem.behavior.safeState.fullCutOff);
+        }
+
+        // 3. Boundary Message Ordering (Inputs Join -> Fault Onset -> Fault Confirmed -> UC_Common)
+        join inputsReceived;
+
+        first pedalInput then inputsReceived;
+        first engineSensorInput then inputsReceived;
+        first inputsReceived then faultOnset;
+        first faultOnset then confirmedFault;
+
+        objective protectAgainstUnintendedAccelerationObjective {
+            doc
+            /* Detect and confirm sensor, actuator, torque-excess, or controller faults
+             * within FDTI and reach a controllable safe state within FTTI (FDTI + FRTI <= FTTI).
+             */
+            assume constraint pre_monitoringActive : Precondition {
+                isInState(egasSystem.behavior.normalDriving)
+            }
+            require constraint post_faultDetectionFdti : FdtiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> maxFdti = fdtiBudget;
+            }
+            require constraint post_safeStateWithinFtti : FttiConstraint {
+                in :>> measuredFdti = actualFdti;
+                in :>> measuredFrti = enterSafeState.actualFrti;
+                in :>> maxFtti = ftti;
+            }
+            require constraint post_safeStateEntered : Postcondition {
+                isInState(egasSystem.behavior.safeState)
+            }
+        }
+
+        dependency uc5RefinesFsrs
+            from monitorAndProtectTorque
+            to
+                fsr01_PedalSensorPlausibility,
+                fsr02_ThrottleSensorPlausibility,
+                fsr03_SensorSystemFaultDetection,
+                fsr05_ActuatorErrorDetection,
+                fsr06_TorqueExcessSafeState,
+                fsr07_FunctionControllerMonitoring;
+    }
+} // package EgasArch_Scn_Scenario
+
+##03_4_EgasArch_Beh_Behavior.sysml##
+package EgasArch_Beh_Behavior {
+    private import ScalarValues::*;
+    private import SI::*;
+    private import ModelingMetadata::*;
+    private import EgasArch_Common_Units::PercentQuantity;
+    private import EgasArch_Common_Signals::*;
+    private import EgasArch_Ctx_Context::*;
+    private import EgasArch_Shr_Requirement::*;
+    private import EgasArch_Shr_Fsr::*;
+
+    // System-Level Observable Events
+    occurrence def IgnitionOnEvent {
+        doc
+        /* Terminal 15 (ignition) switched on; system enters normalDriving. */
+    }
+    occurrence def IgnitionOffEvent {
+        doc
+        /* Terminal 15 (ignition) switched off; independent safe engine stop (FSR-06). */
+    }
+    occurrence def UnintendedAccelerationEvent {
+        doc
+        /* Observable onset of impermissible driving torque or unintended vehicle acceleration (EGAS SReq-06). */
+    }
+    occurrence def SensorOrActuatorFaultEvent {
+        doc
+        /* Confirmed fault of accelerator pedal, throttle valve, brake sensor, or actuator (EGAS SReq-01~03, 05). */
+        attribute cutOffRequired : Boolean;
+    }
+    occurrence def ExternalRequestFaultEvent {
+        doc
+        /* Faulty, corrupted, or missing torque-increasing request from an external ECU (EGAS SReq-04). */
+    }
+    occurrence def ControllerFaultEvent {
+        doc
+        /* Confirmed integrity fault of the engine function controller (EGAS SReq-07). */
+    }
+    occurrence def InterventionReleasedEvent {
+        doc
+        /* External torque reduction request or brake override is released. */
+    }
+
+    // Externally Observable Black-Box Actions
+    action def DeliverRequestedPropulsion {
+        doc
+        /* Delivers air and fuel/ignition commands matching the driver's pedal actuation. */
+        in driverActuation : DriverPedalActuation;
+        in engineSensor : EngineSensorData;
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+        out trackingError : PercentQuantity;
+    }
+
+    action def DetectAndConfirmFault {
+        doc
+        /* Detects and confirms sensor, actuator, torque-excess, or controller faults (FDTI scope; FSR-01~03, 05~07). */
+        in driverActuation : DriverPedalActuation;
+        in engineSensor : EngineSensorData;
+        in brakePosition : BrakePedalPosition [0..1];
+        in ccRequest : CruiseControlRequest [0..1];
+        out faultConfirmed : Boolean;
+    }
+
+    action def ApplyBrakeOverride {
+        doc
+        /* Limits propulsion power to a controllable maximum while brake and propulsion demand overlap (Shr-05, EGAS 10.1.2.4). */
+        in driverActuation : DriverPedalActuation;
+        in ccRequest : CruiseControlRequest [0..1];
+        in brakePosition : BrakePedalPosition;
+        in engineSensor : EngineSensorData;
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+    }
+
+    action def ApplyExternalTorqueReduction {
+        doc
+        /* Reduces air and fuel/ignition output per a valid external ECU torque-reduction request (Shr-02). */
+        in externalRequest : TorqueInterventionRequest;
+        in engineSensor : EngineSensorData;
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+    }
+
+    action def RejectFaultyExternalRequest {
+        doc
+        /* Inhibits a faulty or missing external torque-increasing request (EGAS SReq-04). */
+        in externalRequest : TorqueInterventionRequest;
+    }
+
+    action def LimitPropulsionPower {
+        doc
+        /* Stage 1 Safe State (TorqueLimited): limits vehicle propulsion output (limp-home / idle demand). */
+        in engineSensor : EngineSensorData;
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+    }
+
+    action def CutOffPropulsion {
+        doc
+        /* Stage 2/3 Safe State (FuelCutOff / FullCutOff): cuts off fuel injection (ICO) or switches off power stages. */
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+    }
+
+    action def WarnDriver {
+        doc
+        /* Raises an optical warning on the dashboard HMI upon fault reaction (EGAS_e52; invoked by UC_Common). */
+        out warning : DashboardWarning;
+    }
+
+    // System-Level Black-Box State Machine
+    state def EgasBehavior {
+        doc
+        /* System-level black-box behavior of the EGAS system:
+         * off, normalDriving (driverDemand / externalIntervention / brakeOverride),
+         * and staged safeState (TorqueLimited / FuelCutOff / FullCutOff).
+         */
+        entry;
+        then off;
+
+        state off : OffState {
+            doc
+            /* Ignition off / engine stopped. */
+        }
+
+        state normalDriving : DrivingState {
+            doc
+            /* Normal vehicle operation: serves driver demand and handles nominal external intervention or brake override. */
+            entry;
+            then driverDemand;
+
+            state driverDemand {
+                do action deliver : DeliverRequestedPropulsion;
+            }
+
+            state externalIntervention {
+                do action reduce : ApplyExternalTorqueReduction;
+            }
+
+            state brakeOverride {
+                do action overrideOnBrake : ApplyBrakeOverride;
+            }
+
+            transition enterInterventionByEcu
+                first driverDemand
+                accept req : TorqueInterventionRequest
+                if req.requestedTorqueDelta < 0 [N * m] then externalIntervention;
+
+            transition enterOverrideByBrakeFromDriver
+                first driverDemand
+                accept brake : BrakePedalPosition
+                if brake.stopLightSwitchActive or brake.brakeTestSwitchActive then brakeOverride;
+
+            transition enterOverrideByBrakeFromIntervention
+                first externalIntervention
+                accept brake : BrakePedalPosition
+                if brake.stopLightSwitchActive or brake.brakeTestSwitchActive then brakeOverride;
+
+            transition returnFromIntervention
+                first externalIntervention accept rel : InterventionReleasedEvent then driverDemand;
+
+            transition returnFromBrakeOverride
+                first brakeOverride accept rel : InterventionReleasedEvent then driverDemand;
+        }
+
+        state safeState : SafeState {
+            doc
+            /* Confirmed fault: vehicle is held in a controllable safe state (driver optical warning is handled by UC_Common). */
+
+            state torqueLimited : TorqueLimited {
+                do action limitPower : LimitPropulsionPower;
+            }
+            state fuelCutOff : FuelCutOff {
+                do action cutOffFuel : CutOffPropulsion;
+            }
+            state fullCutOff : FullCutOff {
+                do action shutOffPower : CutOffPropulsion;
+            }
+
+            transition escalateToFuelCutOff
+                first torqueLimited
+                accept ev : SensorOrActuatorFaultEvent
+                if ev.cutOffRequired then fuelCutOff;
+
+            transition escalateTorqueLimitedToFullCutOff
+                first torqueLimited accept ev : ControllerFaultEvent then fullCutOff;
+
+            transition escalateToFullCutOff
+                first fuelCutOff accept ev : ControllerFaultEvent then fullCutOff;
+        }
+
+        // Ignition On / Off transitions
+        transition startDriving first off accept ev : IgnitionOnEvent then normalDriving;
+
+        transition stopFromNormalDriving first normalDriving accept ev : IgnitionOffEvent then off;
+
+        transition stopFromSafeState first safeState accept ev : IgnitionOffEvent then off;
+
+        // Transitions from normalDriving (covers driverDemand, externalIntervention, and brakeOverride) to SafeState
+        transition enterTorqueLimitedByExcess
+            first normalDriving
+            accept ev : UnintendedAccelerationEvent
+            then safeState.torqueLimited;
+
+        transition enterTorqueLimitedByExternalFault
+            first normalDriving
+            accept ev : ExternalRequestFaultEvent
+            do action rejectExternal : RejectFaultyExternalRequest
+            then safeState.torqueLimited;
+
+        transition enterTorqueLimitedBySensorFault
+            first normalDriving
+            accept ev : SensorOrActuatorFaultEvent
+            if not ev.cutOffRequired then safeState.torqueLimited;
+
+        transition enterFuelCutOffByActuatorFault
+            first normalDriving
+            accept ev : SensorOrActuatorFaultEvent
+            if ev.cutOffRequired then safeState.fuelCutOff;
+
+        transition enterFullCutOffByControllerFault
+            first normalDriving accept ev : ControllerFaultEvent then safeState.fullCutOff;
+    }
+
+    state l2Behavior : EgasBehavior;
+
+    // Refinement Traceability: Behavior -> Runtime SHRs & All FSRs
+    #refinement dependency behaviorRefinesRuntimeShrs
+        from EgasBehavior
+        to
+            SteadyStatePrecisionRequirement,
+            PedalResponseRequirement,
+            TorqueInterventionRequirement,
+            BrakeOverrideRequirement;
+
+    #refinement dependency behaviorRefinesAllFsrs
+        from EgasBehavior
+        to
+            fsr01_PedalSensorPlausibility,
+            fsr02_ThrottleSensorPlausibility,
+            fsr03_SensorSystemFaultDetection,
+            fsr04_ExternalTorqueRequestProtection,
+            fsr05_ActuatorErrorDetection,
+            fsr06_TorqueExcessSafeState,
+            fsr07_FunctionControllerMonitoring;
+
+    // Action-level fine-grained refinement links
+    #refinement dependency deliverRefinesPrecisionShr
+        from DeliverRequestedPropulsion
+        to SteadyStatePrecisionRequirement;
+    #refinement dependency deliverRefinesResponseShr
+        from DeliverRequestedPropulsion
+        to PedalResponseRequirement;
+    #refinement dependency reductionRefinesInterventionShr
+        from ApplyExternalTorqueReduction
+        to TorqueInterventionRequirement;
+    #refinement dependency brakeOverrideRefinesShr05
+        from ApplyBrakeOverride
+        to BrakeOverrideRequirement;
+    #refinement dependency detectFaultRefinesDetectionFsrs
+        from DetectAndConfirmFault
+        to
+            fsr01_PedalSensorPlausibility,
+            fsr02_ThrottleSensorPlausibility,
+            fsr03_SensorSystemFaultDetection,
+            fsr05_ActuatorErrorDetection,
+            fsr06_TorqueExcessSafeState,
+            fsr07_FunctionControllerMonitoring;
+    #refinement dependency rejectExternalRefinesFsr04
+        from RejectFaultyExternalRequest
+        to fsr04_ExternalTorqueRequestProtection;
+    #refinement dependency limitPowerRefinesFsr03AndFsr06
+        from LimitPropulsionPower
+        to fsr03_SensorSystemFaultDetection, fsr06_TorqueExcessSafeState;
+    #refinement dependency cutOffRefinesFsr05Fsr06Fsr07
+        from CutOffPropulsion
+        to
+            fsr05_ActuatorErrorDetection,
+            fsr06_TorqueExcessSafeState,
+            fsr07_FunctionControllerMonitoring;
+    #refinement dependency warnDriverRefinesFsr06 from WarnDriver to fsr06_TorqueExcessSafeState;
+} // package EgasArch_Beh_Behavior
+
+##EgasArch_Sysr_L2Monitor.sysml##
+package EgasArch_Sysr_L2Monitor {
+    private import RequirementDerivation::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Catalog_SafetyTargets::sg01Asil;
+    private import EgasArch_Sysr_Requirement::sysrTorqueComparison;
+    private import EgasArch_Sysr_Requirement::sysrExcessConfirmation;
+
+    // SUD l2Monitor: the second abstraction level. Its functional decomposition is UF-01, UF-02 and FN-01~05, reused from Fbb and Fwb.
+    requirement def SudTorqueComparisonRequirement {
+        doc
+        /* The L2 monitor shall judge a torque excess when the estimated actual torque exceeds the permissible torque derived from the pedal position. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "sysrTorqueComparison";
+        }
+        @AbstractionLayer { layer = 1; }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111", "EGAS-e117", "EGAS-e118", "EGAS-e119",
+                "EGAS-e120", "EGAS-e121", "EGAS-e122", "EGAS-e123", "EGAS-e124",
+                "EGAS-e125", "EGAS-e126", "EGAS-e127", "EGAS-e128"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::reviewed;
+            rationale =
+                "ASIL B is inherited from the TSR it refines (FSR-01, SG-01, EGAS e83); the split into SUD level requirements is a pilot derivation approved by A-18.";
+        }
+    }
+
+    requirement def SudExcessConfirmationRequirement {
+        doc
+        /* The L2 monitor shall confirm a judged excess before it issues the safe state request. Persistence over a confirmation time is a pilot design choice; the time is the pilotAssumed catalog value sudConfirmationTime and is part of the detection time p1Fdti. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "sysrExcessConfirmation";
+        }
+        @AbstractionLayer { layer = 1; }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from the TSR it refines (FSR-01, SG-01, EGAS e83); EGAS gives no confirmation time; sudConfirmationTime is a pilot candidate. Not approved (A-18, A-19).";
+        }
+    }
+
+    requirement sudTorqueComparison : SudTorqueComparisonRequirement;
+    requirement sudExcessConfirmation : SudExcessConfirmationRequirement;
+
+    #derivation connection sudTorqueComparisonFromSysr {
+        end #original ::> sysrTorqueComparison;
+        end #derive ::> sudTorqueComparison;
+    }
+    #derivation connection sudExcessConfirmationFromSysr {
+        end #original ::> sysrExcessConfirmation;
+        end #derive ::> sudExcessConfirmation;
+    }
+} // package EgasArch_Sysr_L2Monitor
+
+##EgasArch_Sysr_Requirement.sysml##
+package EgasArch_Sysr_Requirement {
+    private import RequirementDerivation::*;
+    private import ModelingMetadata::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Catalog_SafetyTargets::*;
+    private import EgasArch_Common_Catalog_RequirementTargets::*;
+    private import EgasArch_Common_Catalog_EgasStandard::*;
+    private import ScalarValues::Integer;
+    private import EgasArch_Shr_Requirement::*;
+    private import EgasArch_Beh_Behavior::*;
+    private import EgasArch_Shr_Fsr::*;
+    private import EgasArch_Scn_Scenario::*;
+
+    requirement def TorqueComparisonRequirement {
+        doc
+        /* The L2 monitor shall compare the actual torque with the permissible torque and report an excess. Parent: MonitorTorqueRequirement. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-01";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111", "EGAS-e117", "EGAS-e118", "EGAS-e119",
+                "EGAS-e120", "EGAS-e121", "EGAS-e122", "EGAS-e123", "EGAS-e124",
+                "EGAS-e125", "EGAS-e126", "EGAS-e127", "EGAS-e128"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-01 (SG-01, EGAS e83). The requirement is derived in the pilot and the safety values it relies on are pending user approval (OI-07).";
+        }
+    }
+
+    requirement def ExcessConfirmationRequirement {
+        doc
+        /* A detected torque excess shall be confirmed before the safe state is entered. The confirmation time is tbd; the latch design is left to the functional layer. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-01";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-01 (SG-01, EGAS e83). EGAS requires the excess to be detected and confirmed (SReq-06) but gives no confirmation time. Pending user approval (OI-07).";
+        }
+    }
+
+    requirement def SafeStateEnforcementRequirement {
+        doc
+        /* On a safe state request the L2 reaction shall replace the torque demand with the safe state demand, warn the driver and pass the demand to the L2 output within the FTTI, independent of the demanded torque and without passing the L1 control. */
+        attribute stage : SafeStateStage = SafeStateStage::TorqueLimited;
+        attribute ftti : DurationQuantity = sg01Ftti;
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-01";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e87", "EGAS-e127");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-01 (SG-01, EGAS e83). The stage and the FTTI follow the safety goal: both the stage and the FTTI (catalog sg01Ftti) are pilotAssumed (OI-07).";
+        }
+    }
+
+    requirement def ControllerMonitoringRequirement {
+        doc
+        /* An independent monitoring module shall monitor the function controller by question and answer and, on a wrong answer, shut the engine off within the FTTI, independent of the L1 and L2 functions. The shut off takes priority over the demand and the safe state demand and does not change the operating mode; it follows the L2 reaction (TorqueLimited) as the last stage (FuelCutOff). These priority and stage order statements are pilot assumptions (OI-24). The number of wrong answers that confirm the fault (3) and the relation between the Q&A cycle and the detection time are pilot assumptions; l3Fdti and l3Frti are pilot candidates, so FDTI plus FRTI within the FTTI is not proven until they are approved (OI-23, A-19). */
+        attribute stage : SafeStateStage = SafeStateStage::FuelCutOff;
+        attribute ftti : DurationQuantity = sg01Ftti;
+        attribute detectionTime : DurationQuantity = l3Fdti;
+        attribute reactionTime : DurationQuantity = l3Frti;
+        attribute qnaCycle : DurationQuantity = qnaCycleMax;
+        attribute qnaQuestionCount : Integer = qnaQuestionCountMin;
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-04";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e111", "EGAS-e117", "EGAS-e118", "EGAS-e119", "EGAS-e120",
+                "EGAS-e121", "EGAS-e122", "EGAS-e123", "EGAS-e124", "EGAS-e125",
+                "EGAS-e126", "EGAS-e127", "EGAS-e128", "EGAS-e340", "EGAS-e369",
+                "EGAS-e383"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-04 (SG-01, EGAS e83). EGAS requires the function controller monitoring (SReq-07) and an independent reaction (e127); the shut off stage and the FTTI are pilotAssumed, the Q&A values are standard catalog entries. The shut off priority, the unchanged mode and the stage order have no EGAS source and are pilotAssumed (OI-24); l3Fdti and l3Frti are pilotAssumed candidates (OI-23, OI-07, A-19).";
+        }
+    }
+
+    requirement def PedalSensorFaultDetectionRequirement {
+        doc
+        /* The system shall detect a fault of a pedal value sensor channel by plausibility between the channels and report it to the limp home reaction. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-02";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-02 (SG-01, EGAS e83). EGAS requires the plausibility check (SReq-01, SReq-03); the assignment to this requirement is a pilot derivation (OI-07).";
+        }
+    }
+
+    requirement def LimpHomeTorqueLimitRequirement {
+        doc
+        /* While the pedal fault status is set and the mode channel signals limp home, the L1 control shall limit the torque demand to the limp home torque limit before the demand reaches the L2 reaction (EGAS 11.1.1). */
+        attribute torqueLimit : TorqueQuantity = limpHomeTorqueLimit;
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-02";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e445", "EGAS-e446", "EGAS-e447", "EGAS-e448", "EGAS-e449",
+                "EGAS-e450", "EGAS-e451", "EGAS-e452", "EGAS-e453", "EGAS-e454",
+                "EGAS-e455", "EGAS-e456", "EGAS-e457", "EGAS-e458", "EGAS-e459",
+                "EGAS-e460", "EGAS-e461", "EGAS-e462", "EGAS-e463", "EGAS-e464",
+                "EGAS-e465"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-02 (SG-01, EGAS e83). EGAS gives no limp home torque value, so the limit is the pilotAssumed catalog entry limpHomeTorqueLimit (OI-10).";
+        }
+    }
+
+    requirement def BrakeOverrideTorqueRequirement {
+        doc
+        /* The torque arbitration shall give a brake application priority over the pedal torque demand and limit the propulsion torque to the controllable maximum, independent of the order of the inputs. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-03";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-03 (SG-01, EGAS e83). The legacy L1 limit and timing are not carried over and no limit value is set. Pending user approval (OI-07).";
+        }
+    }
+
+    requirement def ThrottleSensorFaultDetectionRequirement {
+        doc
+        /* The L2 monitor shall detect a fault of the throttle position sensor by plausibility of the engine sensor data and, once the fault is confirmed, send a safe state request to the L2 reaction. */
+        @SafetyRequirementData {
+            level = SafetyRequirementLevel::TSR;
+            asil = sg01Asil;
+            asilOrigin = AsilOrigin::inherited;
+            derivedFrom = "FSR-05";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B is inherited from FSR-05 (SG-01, EGAS e83). EGAS requires the plausibility check of the throttle sensor (SReq-02, SReq-03) but names no reaction and no confirmation time; the safe state request follows the wording of the SHR and is a pilot derivation (OI-07). Pending user approval.";
+        }
+    }
+
+    requirement def TorqueArbitrationPriorityRequirement {
+        doc
+        /* The torque arbitration shall give the safety reactions (brake override, limp home, safe state) priority over the driver torque demand. */
+        @SourceRef {
+            document = "Legacy SYSR-18";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::project;
+            rationale =
+                "Derived requirement without a numeric value; the legacy priority levels are not carried over.";
+        }
+    }
+
+    requirement def TorqueInterventionReductionRequirement {
+        doc
+        /* On a torque reduction request of another ECU the system shall reduce the torque demand within the intervention response budget. */
+        attribute responseBudget : DurationQuantity = interventionResponseBudget;
+        @SourceRef {
+            document = "Legacy SYSR-03";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The response budget is the pilotAssumed catalog entry interventionResponseBudget (OI-09).";
+        }
+    }
+
+    requirement def InterventionReleaseRequirement {
+        doc
+        /* When the intervention request is released, the system shall return to driver-request torque control. */
+        @SourceRef {
+            document = "Legacy SYSR-19";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::project;
+            rationale =
+                "Derived requirement without a numeric value; the legacy reset timing is not carried over.";
+        }
+    }
+
+    requirement def PedalOutputResponseRequirement {
+        doc
+        /* After a pedal input the system shall output the air and the fuel commands within the pedal response budget; the safety reactions take priority. */
+        attribute responseBudget : DurationQuantity = pedalResponseBudget;
+        @SourceRef {
+            document = "Legacy SYSR-13";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The response budget is the pilotAssumed catalog entry pedalResponseBudget (OI-09); the ride comfort jerk is demoted.";
+        }
+    }
+
+    requirement def SteadyStateTorqueTrackingRequirement {
+        doc
+        /* In steady state the delivered torque shall track the requested torque within the tracking limit. */
+        attribute trackingLimit : PercentQuantity = steadyStateTrackingLimit;
+        @SourceRef {
+            document = "Legacy SHR-02-1";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The tracking limit is the pilotAssumed catalog entry steadyStateTrackingLimit (OI-09).";
+        }
+    }
+
+    requirement parentShr : MonitorTorqueRequirement;
+    requirement brakeShr : BrakeOverrideRequirement;
+    requirement precisionShr : SteadyStatePrecisionRequirement;
+    requirement interventionShr : TorqueInterventionRequirement;
+    requirement responseShr : PedalResponseRequirement;
+
+    requirement sysrTorqueComparison : TorqueComparisonRequirement;
+    requirement sysrExcessConfirmation : ExcessConfirmationRequirement;
+    requirement sysrSafeStateEnforcement : SafeStateEnforcementRequirement;
+    requirement sysrPedalSensorFaultDetection : PedalSensorFaultDetectionRequirement;
+    requirement sysrLimpHomeTorqueLimit : LimpHomeTorqueLimitRequirement;
+    requirement sysrBrakeOverrideTorque : BrakeOverrideTorqueRequirement;
+    requirement sysrArbitrationPriority : TorqueArbitrationPriorityRequirement;
+    requirement sysrInterventionReduction : TorqueInterventionReductionRequirement;
+    requirement sysrInterventionRelease : InterventionReleaseRequirement;
+    requirement sysrPedalOutputResponse : PedalOutputResponseRequirement;
+    requirement sysrSteadyStateTracking : SteadyStateTorqueTrackingRequirement;
+    requirement sysrControllerMonitoring : ControllerMonitoringRequirement;
+    requirement sysrThrottleSensorFaultDetection : ThrottleSensorFaultDetectionRequirement;
+
+    #derivation connection sysrDerivesFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrTorqueComparison;
+    }
+    #derivation connection excessConfirmationFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrExcessConfirmation;
+    }
+    #derivation connection safeStateEnforcementFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrSafeStateEnforcement;
+    }
+    #derivation connection pedalSensorFaultFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrPedalSensorFaultDetection;
+    }
+    #derivation connection limpHomeLimitFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrLimpHomeTorqueLimit;
+    }
+    #derivation connection brakeOverrideFromShr {
+        end #original ::> brakeShr;
+        end #derive ::> sysrBrakeOverrideTorque;
+    }
+    #derivation connection arbitrationPriorityFromShr {
+        end #original ::> responseShr;
+        end #derive ::> sysrArbitrationPriority;
+    }
+    #derivation connection interventionReductionFromShr {
+        end #original ::> interventionShr;
+        end #derive ::> sysrInterventionReduction;
+    }
+    #derivation connection interventionReleaseFromShr {
+        end #original ::> interventionShr;
+        end #derive ::> sysrInterventionRelease;
+    }
+    #derivation connection pedalOutputResponseFromShr {
+        end #original ::> responseShr;
+        end #derive ::> sysrPedalOutputResponse;
+    }
+    #derivation connection steadyStateTrackingFromShr {
+        end #original ::> precisionShr;
+        end #derive ::> sysrSteadyStateTracking;
+    }
+    #derivation connection controllerMonitoringFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrControllerMonitoring;
+    }
+    #derivation connection throttleFaultFromShr {
+        end #original ::> parentShr;
+        end #derive ::> sysrThrottleSensorFaultDetection;
+    }
+
+    // The behavior is not a source of a requirement; it refines the requirements it realizes.
+    #refinement dependency behaviorRefinesSysr
+        from l2Behavior
+        to
+            sysrTorqueComparison,
+            sysrExcessConfirmation,
+            sysrSafeStateEnforcement,
+            sysrPedalSensorFaultDetection,
+            sysrLimpHomeTorqueLimit,
+            sysrBrakeOverrideTorque,
+            sysrArbitrationPriority,
+            sysrInterventionReduction,
+            sysrInterventionRelease;
+
+    // Each TSR derives from the FSR it refines; the FSRs derive from SG-01 in EgasArch_Shr_Fsr.
+    #derivation connection torqueComparisonFromFsr {
+        end #original ::> fsrTorqueExcessSafeState;
+        end #derive ::> sysrTorqueComparison;
+    }
+    #derivation connection excessConfirmationFromFsr {
+        end #original ::> fsrTorqueExcessSafeState;
+        end #derive ::> sysrExcessConfirmation;
+    }
+    #derivation connection safeStateEnforcementFromFsr {
+        end #original ::> fsrTorqueExcessSafeState;
+        end #derive ::> sysrSafeStateEnforcement;
+    }
+    #derivation connection pedalSensorFaultFromFsr {
+        end #original ::> fsrPedalSensorFaultLimpHome;
+        end #derive ::> sysrPedalSensorFaultDetection;
+    }
+    #derivation connection limpHomeLimitFromFsr {
+        end #original ::> fsrPedalSensorFaultLimpHome;
+        end #derive ::> sysrLimpHomeTorqueLimit;
+    }
+    #derivation connection brakeOverrideFromFsr {
+        end #original ::> fsrBrakeOverride;
+        end #derive ::> sysrBrakeOverrideTorque;
+    }
+    #derivation connection controllerMonitoringFromFsr {
+        end #original ::> fsrControllerFaultShutOff;
+        end #derive ::> sysrControllerMonitoring;
+    }
+    #derivation connection throttleFaultFromFsr {
+        end #original ::> fsrThrottleSensorFaultSafeState;
+        end #derive ::> sysrThrottleSensorFaultDetection;
+    }
+
+    // Scenario to SYSR refinement; Scn cannot import Sysr, so the relation is declared here. It narrows the logical components a scenario passes.
+    #refinement dependency monitorScenarioRefinesTorqueComparison
+        from L2TorqueMonitorScenario
+        to sysrTorqueComparison;
+    #refinement dependency monitorScenarioRefinesExcessConfirmation
+        from L2TorqueMonitorScenario
+        to sysrExcessConfirmation;
+    #refinement dependency monitorScenarioRefinesSafeStateEnforcement
+        from L2TorqueMonitorScenario
+        to sysrSafeStateEnforcement;
+    #refinement dependency monitorScenarioRefinesControllerMonitoring
+        from L2TorqueMonitorScenario
+        to sysrControllerMonitoring;
+    #refinement dependency monitorScenarioRefinesThrottleFault
+        from L2TorqueMonitorScenario
+        to sysrThrottleSensorFaultDetection;
+    #refinement dependency limpHomeScenarioRefinesPedalSensorFault
+        from PvsFaultLimpHomeScenario
+        to sysrPedalSensorFaultDetection;
+    #refinement dependency limpHomeScenarioRefinesLimpHomeLimit
+        from PvsFaultLimpHomeScenario
+        to sysrLimpHomeTorqueLimit;
+    #refinement dependency brakeScenarioRefinesBrakeOverride
+        from BrakeOverrideScenario
+        to sysrBrakeOverrideTorque;
+    #refinement dependency interventionScenarioRefinesReduction
+        from TorqueInterventionScenario
+        to sysrInterventionReduction;
+    #refinement dependency interventionScenarioRefinesRelease
+        from TorqueInterventionScenario
+        to sysrInterventionRelease;
+    #refinement dependency interventionScenarioRefinesArbitration
+        from TorqueInterventionScenario
+        to sysrArbitrationPriority;
+    #refinement dependency demandScenarioRefinesOutputResponse
+        from DriverTorqueDemandScenario
+        to sysrPedalOutputResponse;
+    #refinement dependency demandScenarioRefinesSteadyState
+        from DriverTorqueDemandScenario
+        to sysrSteadyStateTracking;
+} // package EgasArch_Sysr_Requirement
+
+##EgasArch_Val_Validation.sysml##
+package EgasArch_Val_Validation {
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Shr_Requirement::*;
+    private import VerificationCases::*;
+
+    requirement validatedShr : MonitorTorqueRequirement;
+    requirement validatedBrakeOverride : BrakeOverrideRequirement;
+    requirement validatedSteadyState : SteadyStatePrecisionRequirement;
+    requirement validatedIntervention : TorqueInterventionRequirement;
+    requirement validatedPedalResponse : PedalResponseRequirement;
+    requirement validatedCompliance : FunctionalSafetyComplianceRequirement;
+
+    verification def MonitorTorqueValidation {
+        doc
+        /* Method: test (HILS fault injection). Stakeholder validation: demonstrate that an injected torque excess, or a pedal or throttle sensor fault confirmed beyond the confirmation time, is detected and ends in the safe state. Acceptance criterion: no sustained unintended acceleration. */
+        objective {
+            verify validatedShr;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e105", "EGAS-e106", "EGAS-e107", "EGAS-e108", "EGAS-e109",
+                "EGAS-e110", "EGAS-e111"
+            );
+        }
+    }
+
+    verification def BrakeOverrideValidation {
+        doc
+        /* Method: test (vehicle). Apply pedal or cruise request and brake together, in both input orders. Acceptance criterion: the propulsion torque is reduced after the brake application, independent of the order. */
+        objective {
+            verify validatedBrakeOverride;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199");
+        }
+    }
+
+    verification def SteadyStatePrecisionValidation {
+        doc
+        /* Method: demonstration (dynamometer). Track a torque request in steady state. Acceptance criterion: error and overshoot stay within the limits, which are not set yet. */
+        objective {
+            verify validatedSteadyState;
+        }
+        @SourceRef { document = "Legacy DemonstrateSteadyStatePrecision"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The limit follows SteadyStatePrecisionRequirement (catalog steadyStateTrackingLimit, pilotAssumed).";
+        }
+    }
+
+    verification def TorqueInterventionValidation {
+        doc
+        /* Method: test (track). Send a torque reduction request from another ECU and release it. Acceptance criterion: air and fuel and ignition commands are reduced within the intervention response budget, and driver-request control returns after the release. */
+        objective {
+            verify validatedIntervention;
+        }
+        @SourceRef {
+            document = "Legacy TestInterventionViaAirflow, TestInterventionViaFuelIgnition";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The budget follows TorqueInterventionRequirement (catalog interventionResponseBudget, pilotAssumed).";
+        }
+    }
+
+    verification def PedalResponseValidation {
+        doc
+        /* Method: test (vehicle). Apply a pedal input in normal driving. Acceptance criterion: air and fuel commands are output within the pedal response budget; safety reactions keep priority. */
+        objective {
+            verify validatedPedalResponse;
+        }
+        @SourceRef { document = "Legacy TestDriverPedalResponsiveness"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The budget follows PedalResponseRequirement (catalog pedalResponseBudget, pilotAssumed).";
+        }
+    }
+
+    verification def FunctionalSafetyComplianceValidation {
+        doc
+        /* Method: inspection (audit). Review the development work products against ISO 26262 for the ASIL of the safety goal. Acceptance criterion: every required work product exists and is reviewed. */
+        objective {
+            verify validatedCompliance;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e90";
+        }
+    }
+} // package EgasArch_Val_Validation
+
