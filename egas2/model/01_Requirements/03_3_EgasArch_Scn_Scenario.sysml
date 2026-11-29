@@ -13,6 +13,7 @@ package EgasArch_Scn_Scenario {
     private import EgasArch_Shr_Fsr::*;
     private import EgasArch_Beh_Behavior::*;
     private import EgasArch_Common_Calc::*;
+    private import SI::*;
 
     // -------------------------------------------------------------------------
     // Constraint Definitions (Pre/Post/Invariant & ISO 26262 Safety Timing)
@@ -133,7 +134,7 @@ package EgasArch_Scn_Scenario {
         // 3. FRTI Completion Bound (safeStateReached occurs only after safeState entry;
         //    message completion is already enforced by join safeOutputsSent above)
         assert constraint frtiCompletionBound {
-            TimeOf(safeStateReached) >= TimeOf(egasSystem.behavior.safeState)
+            TimeOf(safeStateReached) >= TimeOf(egasSystem.behavior.safeState.start)
         }
 
         objective reachSafeStateObjective {
@@ -142,8 +143,8 @@ package EgasArch_Scn_Scenario {
             require constraint post_safeStateReached : Postcondition {
                 (ucCutOffRequired implies
                     (isInState(egasSystem.behavior.safeState.fuelCutOff) or
-                        isInState(egasSystem.behavior.safeState.fullCutOff))) and
-                (not ucCutOffRequired implies
+                     isInState(egasSystem.behavior.safeState.fullCutOff))) and
+                ((not ucCutOffRequired) implies
                     isInState(egasSystem.behavior.safeState.torqueLimited))
             }
             require constraint post_frtiWithinBudget : FrtiConstraint {
@@ -200,8 +201,10 @@ package EgasArch_Scn_Scenario {
             }
             require constraint post_nominalDelivery : Postcondition {
                 // Note: TimeOf(m.endShot) is equivalent to TimeOf(m) + DurationOf(m)
-                TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
-                TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                (TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot))
+                    <= pedalResponseBudget and
+                (TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot))
+                    <= pedalResponseBudget and
                 steadyStateTrackingError <= steadyStateTrackingLimit
             }
         }
@@ -270,14 +273,17 @@ package EgasArch_Scn_Scenario {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_brakeOverrideResponse : Postcondition {
-                TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot) <= interventionResponseBudget and
-                TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot) <=
-                interventionResponseBudget and
+                (TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot))
+                    <= interventionResponseBudget and
+                (TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot))
+                    <= interventionResponseBudget and
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
         }
 
-        dependency uc2RefinesShr05 from overrideTorqueOnBrake to BrakeOverrideRequirement;
+        dependency uc2RefinesShr05
+            from overrideTorqueOnBrake
+            to BrakeOverrideRequirement;
     }
 
     // -------------------------------------------------------------------------
@@ -297,8 +303,7 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message externalRequestInput of TorqueInterventionRequest
-            from externalEcu.requestOutput.torqueRequest
-            to egasSystem.torqueIntervention.torqueRequest;
+            from externalEcu.requestOutput.torqueRequest to egasSystem.torqueIntervention.torqueRequest;
         message engineSensorInput of EngineSensorData
             from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
         message airFlowOutput of IntakeAirFlow
@@ -329,10 +334,10 @@ package EgasArch_Scn_Scenario {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_externalReductionResponse : Postcondition {
-                TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot) <=
-                interventionResponseBudget and
-                TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot) <=
-                interventionResponseBudget and
+                (TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot))
+                    <= interventionResponseBudget and
+                (TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot))
+                    <= interventionResponseBudget and
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
         }
@@ -347,10 +352,10 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     use case <UC4> protectExternalTorqueRequest : SafetyUseCase {
         doc
-        /* Safety capability (FDTI + Included FRTI -> FTTI): detect and inhibit a
-         * faulty, corrupted, or missing torque-increasing request from an external
-         * ECU within FDTI and transition to safeState.torqueLimited via UC_Common
-         * within FTTI (FSR-04).
+        /* Safety capability (FDTI + Included FRTI -> FTTI): detect a faulty,
+         * corrupted, or missing torque-increasing request from an external ECU
+         * (transmission path / actuality check) within FDTI, inhibit the request,
+         * and transition to safeState.torqueLimited via UC_Common within FTTI (FSR-04).
          */
         subject :>> egasSystem : EgasSystem;
         actor externalEcu : AddEcu;
@@ -362,7 +367,7 @@ package EgasArch_Scn_Scenario {
         :>> ftti = sg01Ftti;
         // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
 
-        // FDTI measurement: faulty external request arrival at EGAS -> fault confirmed
+        // FDTI measurement: faulty external torque-increasing request arrival -> fault confirmed
         attribute actualFdti : DurationQuantity =
             TimeOf(egasSystem.externalRequestFault) - TimeOf(externalRequestInput.endShot);
 
@@ -372,10 +377,9 @@ package EgasArch_Scn_Scenario {
             isInState(egasSystem.behavior)
         }
 
-        // 1. Boundary Message (Port-to-Port Item Transfer)
-        message externalRequestInput of TorqueInterventionRequest
-            from externalEcu.requestOutput.torqueRequest
-            to egasSystem.torqueIntervention.torqueRequest;
+        // 1. Boundary Message (Port-to-Port Item Transfer with Named Payload for Fault Condition)
+        message externalRequestInput of faultyRequest : TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest to egasSystem.torqueIntervention.torqueRequest;
 
         // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
         include use case enterSafeState :> transitionToSafeState {
@@ -387,16 +391,24 @@ package EgasArch_Scn_Scenario {
             in :>> ucCutOffRequired = false;
         }
 
-        // 3. Boundary Message Ordering (External Request -> Fault Confirmed -> UC_Common)
+        // 3. Temporal Ordering (Faulty External Request -> Fault Detected/Confirmed -> UC_Common)
         first externalRequestInput then egasSystem.externalRequestFault;
+        first egasSystem.externalRequestFault then enterSafeState;
 
         objective protectExternalTorqueRequestObjective {
             doc
-            /* Confirm faulty external torque-increasing request within FDTI and reach
-             * safeState.torqueLimited within FTTI (FDTI + FRTI <= FTTI).
+            /* Detect and confirm a faulty external torque-increasing request within FDTI,
+             * inhibit the request, and reach safeState.torqueLimited via UC_Common within FTTI.
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
+            }
+            assume constraint pre_faultyTorqueIncreasingRequest : Precondition {
+                doc
+                /* External ECU sends a torque-increasing request (requestedTorqueDelta > 0)
+                 * with a transmission-path, plausibility, or actuality fault (FSR-04).
+                 */
+                externalRequestInput.faultyRequest.requestedTorqueDelta > 0 [N * m]
             }
             require constraint post_externalFaultFdti : FdtiConstraint {
                 in :>> measuredFdti = actualFdti;
@@ -408,6 +420,10 @@ package EgasArch_Scn_Scenario {
                 in :>> maxFtti = ftti;
             }
             require constraint post_torqueLimitedEntered : Postcondition {
+                doc
+                /* Faulty external torque-increasing request is inhibited and EGAS enters
+                 * Stage 1 safe state (torqueLimited) without delivering unintended torque.
+                 */
                 isInState(egasSystem.behavior.safeState.torqueLimited)
             }
         }
@@ -444,7 +460,8 @@ package EgasArch_Scn_Scenario {
         event occurrence faultOnset;
         event occurrence confirmedFault;
 
-        attribute actualFdti : DurationQuantity = TimeOf(confirmedFault) - TimeOf(faultOnset);
+        attribute actualFdti : DurationQuantity =
+            TimeOf(confirmedFault) - TimeOf(faultOnset);
 
         assert constraint inv_systemOperational : Invariant {
             doc
@@ -474,13 +491,14 @@ package EgasArch_Scn_Scenario {
                 isInState(egasSystem.behavior.safeState.fullCutOff);
         }
 
-        // 3. Boundary Message Ordering (Inputs Join -> Fault Onset -> Fault Confirmed -> UC_Common)
+        // 3. Temporal Ordering (Inputs Join -> Fault Onset -> Fault Confirmed -> UC_Common)
         join inputsReceived;
 
         first pedalInput then inputsReceived;
         first engineSensorInput then inputsReceived;
         first inputsReceived then faultOnset;
         first faultOnset then confirmedFault;
+        first confirmedFault then enterSafeState;
 
         objective protectAgainstUnintendedAccelerationObjective {
             doc

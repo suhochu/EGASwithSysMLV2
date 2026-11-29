@@ -53,4 +53,11 @@ package EgasArch_Common_Metadata {
     metadata def AbstractionLayer {
         attribute layer : Integer;
     }
+
+    metadata def SafetyRequirementData {
+        attribute level : SafetyRequirementLevel;
+        attribute asil : AsilLevel;
+        attribute asilOrigin : AsilOrigin;
+        requirement derivedFrom : EgasArch_Shr_Fsr::FunctionalSafetyRequirement;
+    }
 } // package EgasArch_Common_Metadata
