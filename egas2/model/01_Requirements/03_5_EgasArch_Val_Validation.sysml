@@ -29,16 +29,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupDrivingCondition {
-            doc /* Initialize vehicle / HILS in normalDriving.driverDemand. */
+            doc
+            /* Initialize vehicle / HILS in normalDriving.driverDemand. */
         }
         then action injectRepresentativeFaults {
-            doc /* Inject sensor, actuator, external ECU request, torque excess, and controller faults. */
+            doc
+            /* Inject sensor, actuator, external ECU request, torque excess, and controller faults. */
             @VerificationMethod {
                 kind = (VerificationMethodKind::test, VerificationMethodKind::analyze);
             }
         }
         then action measureSafetyResponse {
-            doc /* Measure FTTI, safe-state entry, optical driver warning, and unintended acceleration. */
+            doc
+            /* Measure FTTI, safe-state entry, optical driver warning, and unintended acceleration. */
             out measuredFtti : DurationQuantity;
             out safeStateEntered : Boolean;
             out opticalWarningIssued : Boolean;
@@ -79,16 +82,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupDynamometer {
-            doc /* Stabilize engine/vehicle on dynamometer in normalDriving.driverDemand. */
+            doc
+            /* Stabilize engine/vehicle on dynamometer in normalDriving.driverDemand. */
         }
         then action applySteadyTorqueRequest {
-            doc /* Apply constant accelerator pedal demand across representative operating points. */
+            doc
+            /* Apply constant accelerator pedal demand across representative operating points. */
             @VerificationMethod {
-                kind = VerificationMethodKind::demonstrate;
+                kind = VerificationMethodKind::demo;
             }
         }
         then action measureTrackingError {
-            doc /* Measure steady-state torque tracking error and overshoot. */
+            doc
+            /* Measure steady-state torque tracking error and overshoot. */
             out measuredTrackingError : PercentQuantity;
             out overshootWithinLimit : Boolean;
         }
@@ -120,16 +126,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupNormalDriving {
-            doc /* Drive vehicle in normalDriving.driverDemand with steady pedal demand. */
+            doc
+            /* Drive vehicle in normalDriving.driverDemand with steady pedal demand. */
         }
         then action sendAndReleaseTorqueReduction {
-            doc /* Issue a valid external ECU torque reduction request and subsequently release it. */
+            doc
+            /* Issue a valid external ECU torque reduction request and subsequently release it. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureInterventionResponse {
-            doc /* Measure air/fuel/ignition reduction latency and return to driverDemand on release. */
+            doc
+            /* Measure air/fuel/ignition reduction latency and return to driverDemand on release. */
             out commandsReduced : Boolean;
             out measuredResponseTime : DurationQuantity;
             out driverDemandRestored : Boolean;
@@ -164,16 +173,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupNormalDriving {
-            doc /* Place vehicle in normalDriving.driverDemand with no active faults. */
+            doc
+            /* Place vehicle in normalDriving.driverDemand with no active faults. */
         }
         then action applyPedalStepInput {
-            doc /* Apply step and ramp accelerator pedal actuations. */
+            doc
+            /* Apply step and ramp accelerator pedal actuations. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measurePedalResponse {
-            doc /* Measure elapsed time from pedal input to air/fuel command output and verify safety priority. */
+            doc
+            /* Measure elapsed time from pedal input to air/fuel command output and verify safety priority. */
             out measuredResponseTime : DurationQuantity;
             out safetyPriorityPreserved : Boolean;
         }
@@ -203,10 +215,12 @@ package EgasArch_Val_Validation {
         }
 
         action collectIso26262WorkProducts {
-            doc /* Gather HARA, FSC, TSC, verification reports, and confirmation review records for ASIL B. */
+            doc
+            /* Gather HARA, FSC, TSC, verification reports, and confirmation review records for ASIL B. */
         }
         then action auditWorkProducts {
-            doc /* Inspect completeness and review status against ISO 26262 ASIL B requirements. */
+            doc
+            /* Inspect completeness and review status against ISO 26262 ASIL B requirements. */
             @VerificationMethod {
                 kind = VerificationMethodKind::inspect;
             }
@@ -215,8 +229,7 @@ package EgasArch_Val_Validation {
         }
 
         return verdict : VerdictKind = PassIf(
-            auditWorkProducts.allWorkProductsPresent and
-            auditWorkProducts.allWorkProductsReviewed
+            auditWorkProducts.allWorkProductsPresent and auditWorkProducts.allWorkProductsReviewed
         );
 
         @SourceRef {
@@ -245,16 +258,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupMovingVehicle {
-            doc /* Drive vehicle at test speed in normalDriving. */
+            doc
+            /* Drive vehicle at test speed in normalDriving. */
         }
         then action applyBrakeAndPropulsionBothOrders {
-            doc /* Apply (1) accelerator/CC then brake, and (2) brake then accelerator/CC, then release. */
+            doc
+            /* Apply (1) accelerator/CC then brake, and (2) brake then accelerator/CC, then release. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureBrakeOverride {
-            doc /* Verify order-independent brake priority, response time, and return to driverDemand. */
+            doc
+            /* Verify order-independent brake priority, response time, and return to driverDemand. */
             out brakePriorityBothOrders : Boolean;
             out propulsionLimited : Boolean;
             out measuredResponseTime : DurationQuantity;
@@ -296,16 +312,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupPedalTestBench {
-            doc /* Mount AccelerationPedal assembly on component / HILS bench and sweep pedal travel. */
+            doc
+            /* Mount AccelerationPedal assembly on component / HILS bench and sweep pedal travel. */
         }
         then action injectSingleChannelPedalFaults {
-            doc /* Inject open-circuit, short-to-ground/supply, and offset faults on PVS1 or PVS2. */
+            doc
+            /* Inject open-circuit, short-to-ground/supply, and offset faults on PVS1 or PVS2. */
             @VerificationMethod {
                 kind = (VerificationMethodKind::test, VerificationMethodKind::inspect);
             }
         }
         then action observeRedundantPedalSignals {
-            doc /* Verify independent dual-channel PVS1/PVS2 signal relationship enables plausibility detection. */
+            doc
+            /* Verify independent dual-channel PVS1/PVS2 signal relationship enables plausibility detection. */
             out redundantSignalsProvided : Boolean;
             out plausibilityDetectable : Boolean;
         }
@@ -340,16 +359,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupThrottleTestBench {
-            doc /* Mount ThrottleValve assembly on component / HILS bench across opening range. */
+            doc
+            /* Mount ThrottleValve assembly on component / HILS bench across opening range. */
         }
         then action injectSingleChannelThrottleFaults {
-            doc /* Inject single-channel electrical and drift faults on TPS1 or TPS2. */
+            doc
+            /* Inject single-channel electrical and drift faults on TPS1 or TPS2. */
             @VerificationMethod {
                 kind = (VerificationMethodKind::test, VerificationMethodKind::inspect);
             }
         }
         then action observeRedundantThrottleSignals {
-            doc /* Verify dual-channel TPS1/TPS2 feedback supports cross-channel plausibility checks. */
+            doc
+            /* Verify dual-channel TPS1/TPS2 feedback supports cross-channel plausibility checks. */
             out redundantSignalsProvided : Boolean;
             out plausibilityDetectable : Boolean;
         }
@@ -385,16 +407,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupHilsNormalDriving {
-            doc /* Run ECU on HILS in normalDriving with nominal sensor signals. */
+            doc
+            /* Run ECU on HILS in normalDriving with nominal sensor signals. */
         }
         then action injectTorqueSensorFaults {
-            doc /* Inject PVS, TPS, brake switch, and cruise lever plausibility faults one by one. */
+            doc
+            /* Inject PVS, TPS, brake switch, and cruise lever plausibility faults one by one. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureSensorFaultReaction {
-            doc /* Record fault confirmation, safe-state entry, torque limit, optical warning, and FTTI. */
+            doc
+            /* Record fault confirmation, safe-state entry, torque limit, optical warning, and FTTI. */
             out faultConfirmed : Boolean;
             out safeStateEntered : Boolean;
             out limitedTorque : TorqueQuantity;
@@ -435,16 +460,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupHilsNormalDriving {
-            doc /* Run ECU on HILS in normalDriving with active external ECU bus communication. */
+            doc
+            /* Run ECU on HILS in normalDriving with active external ECU bus communication. */
         }
         then action injectFaultyExternalTorqueRequest {
-            doc /* Manipulate bus frames (CRC/counter error, timeout, or invalid torque-increase request). */
+            doc
+            /* Manipulate bus frames (CRC/counter error, timeout, or invalid torque-increase request). */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureExternalFaultReaction {
-            doc /* Verify fault detection, request inhibition, torqueLimited entry, warning, and FTTI. */
+            doc
+            /* Verify fault detection, request inhibition, torqueLimited entry, warning, and FTTI. */
             out faultDetected : Boolean;
             out requestInhibited : Boolean;
             out torqueLimitedEntered : Boolean;
@@ -463,8 +491,8 @@ package EgasArch_Val_Validation {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
-                "EGAS-e51", "EGAS-e108", "EGAS-e148", "EGAS-e494", "EGAS-e495",
-                "EGAS-e496", "EGAS-e508", "EGAS-e509"
+                "EGAS-e51", "EGAS-e108", "EGAS-e148", "EGAS-e494", "EGAS-e495", "EGAS-e496",
+                "EGAS-e508", "EGAS-e509"
             );
         }
         @ValueStatus {
@@ -489,16 +517,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupHilsNormalDriving {
-            doc /* Run ECU on HILS in normalDriving with closed-loop throttle and fuel actuation. */
+            doc
+            /* Run ECU on HILS in normalDriving with closed-loop throttle and fuel actuation. */
         }
         then action injectActuatorFaults {
-            doc /* Inject throttle clamping, regulator deviation, output-stage fault, and fuel quantity error. */
+            doc
+            /* Inject throttle clamping, regulator deviation, output-stage fault, and fuel quantity error. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureActuatorFaultReaction {
-            doc /* Verify fault detection, irreversible ICO (fuelCutOff), currentless throttle, warning, and FTTI. */
+            doc
+            /* Verify fault detection, irreversible ICO (fuelCutOff), currentless throttle, warning, and FTTI. */
             out errorDetected : Boolean;
             out fuelCutOffEntered : Boolean;
             out throttleCurrentless : Boolean;
@@ -517,8 +548,8 @@ package EgasArch_Val_Validation {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
-                "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489", "EGAS-e490",
-                "EGAS-e491", "EGAS-e492", "EGAS-e493"
+                "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489", "EGAS-e490", "EGAS-e491",
+                "EGAS-e492", "EGAS-e493"
             );
         }
         @ValueStatus {
@@ -543,16 +574,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupHilsAndVehicleTest {
-            doc /* Run ECU in normalDriving with L2 independent functional monitoring active. */
+            doc
+            /* Run ECU in normalDriving with L2 independent functional monitoring active. */
         }
         then action injectTorqueExcessAndT15Off {
-            doc /* Inject impermissible torque excess, power/programming faults, and T15=off command. */
+            doc
+            /* Inject impermissible torque excess, power/programming faults, and T15=off command. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureMonitoringReaction {
-            doc /* Verify excess confirmation, independent T15=off stop, safe-state entry, warning, and FTTI. */
+            doc
+            /* Verify excess confirmation, independent T15=off stop, safe-state entry, warning, and FTTI. */
             out excessConfirmed : Boolean;
             out safeStopOnT15Off : Boolean;
             out safeStateEntered : Boolean;
@@ -571,9 +605,9 @@ package EgasArch_Val_Validation {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
-                "EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127", "EGAS-e439",
-                "EGAS-e440", "EGAS-e441", "EGAS-e497", "EGAS-e498", "EGAS-e499",
-                "EGAS-e500", "EGAS-e501", "EGAS-e502", "EGAS-e503"
+                "EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440",
+                "EGAS-e441", "EGAS-e497", "EGAS-e498", "EGAS-e499", "EGAS-e500", "EGAS-e501",
+                "EGAS-e502", "EGAS-e503"
             );
         }
         @ValueStatus {
@@ -597,16 +631,19 @@ package EgasArch_Val_Validation {
         }
 
         action setupHilsNormalDriving {
-            doc /* Run ECU on HILS in normalDriving with L3 Q&A monitoring active. */
+            doc
+            /* Run ECU on HILS in normalDriving with L3 Q&A monitoring active. */
         }
         then action injectControllerIntegrityFault {
-            doc /* Inject wrong Q&A answers and function-controller execution freeze. */
+            doc
+            /* Inject wrong Q&A answers and function-controller execution freeze. */
             @VerificationMethod {
                 kind = VerificationMethodKind::test;
             }
         }
         then action measureL3Reaction {
-            doc /* Verify L3 fault detection, independent reset or FullCutOff shut-off, and FTTI. */
+            doc
+            /* Verify L3 fault detection, independent reset or FullCutOff shut-off, and FTTI. */
             out faultDetectedByL3 : Boolean;
             out independentFullCutOff : Boolean;
             out measuredFtti : DurationQuantity;
@@ -621,9 +658,9 @@ package EgasArch_Val_Validation {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
-                "EGAS-e111", "EGAS-e117", "EGAS-e118", "EGAS-e119", "EGAS-e120",
-                "EGAS-e121", "EGAS-e122", "EGAS-e123", "EGAS-e124", "EGAS-e125",
-                "EGAS-e126", "EGAS-e127", "EGAS-e128"
+                "EGAS-e111", "EGAS-e117", "EGAS-e118", "EGAS-e119", "EGAS-e120", "EGAS-e121",
+                "EGAS-e122", "EGAS-e123", "EGAS-e124", "EGAS-e125", "EGAS-e126", "EGAS-e127",
+                "EGAS-e128"
             );
         }
         @ValueStatus {

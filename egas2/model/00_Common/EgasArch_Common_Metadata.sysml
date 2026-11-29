@@ -58,6 +58,5 @@ package EgasArch_Common_Metadata {
         attribute level : SafetyRequirementLevel;
         attribute asil : AsilLevel;
         attribute asilOrigin : AsilOrigin;
-        requirement derivedFrom : EgasArch_Shr_Fsr::FunctionalSafetyRequirement;
     }
 } // package EgasArch_Common_Metadata
