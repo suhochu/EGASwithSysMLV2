@@ -56,7 +56,7 @@ package EgasArch_Common_Metadata {
 
     metadata def SafetyRequirementData {
         attribute level : SafetyRequirementLevel;
-        attribute asil : AsilLevel;
+        attribute asil : AsilLevel default AsilLevel::B;
         attribute asilOrigin : AsilOrigin;
     }
 } // package EgasArch_Common_Metadata

@@ -107,4 +107,22 @@ package EgasArch_Common_Enums {
         enum absolute;
         enum relative;
     }
+
+    enum def OperatingMode {
+        doc
+        /* EGAS system operating mode, in 1:1 correspondence with the EgasBehavior states of
+         * EgasArch_Beh_Behavior (off; normalDriving.driverDemand / externalIntervention /
+         * brakeOverride; safeState.torqueLimited / fuelCutOff / fullCutOff). ModeChannel
+         * carries this mode so that user functions contending for the same output
+         * (torque, air, fuel, warning) resolve priority and activation explicitly
+         * (SPES 2020 Ch. 5 feature interaction).
+         */
+        enum off;
+        enum driverDemand;
+        enum externalIntervention;
+        enum brakeOverride;
+        enum torqueLimited;
+        enum fuelCutOff;
+        enum fullCutOff;
+    }
 } // package EgasArch_Common_Enums

@@ -66,6 +66,14 @@ package EgasArch_Common_Signals {
         attribute warningActive : Boolean;
     }
 
+    item def IgnitionSignal {
+        doc
+        /* Ignition switch (Terminal 15) -> ECU: physical ignition key position, used for the
+         * independent safe engine stop on ignition off (EGAS SReq-06, EGAS_e110, SYSR-19).
+         */
+        attribute terminal15On : Boolean;
+    }
+
     // 2. EGAS Internal Subsystem Signals (Pedal <-> ECU <-> ThrottleValve)
     item def AccelerationPedalPosition {
         doc
@@ -117,6 +125,33 @@ package EgasArch_Common_Signals {
         /* L1/L2: faulty/missing external torque request (FSR-04) */
         attribute faultConfirmed : Boolean;
     }
+    item def BrakeCruiseFaultStatus {
+        doc
+        /* L1/L2: confirmed fault of the brake switch or cruise control lever sensor, with
+         * cruise control switched off as the reaction (EGAS SReq-03, FSR-03, SYSR-18).
+         */
+        attribute faultConfirmed : Boolean;
+        attribute cruiseControlSwitchedOff : Boolean;
+    }
+    item def PowerProgrammingFaultStatus {
+        doc
+        /* L2/L3: confirmed programming (ROM/program-flow) integrity or power-supply fault,
+         * with boot block or power-stage shutoff enforced as the reaction
+         * (EGAS SReq-06, FSR-06, SYSR-20).
+         */
+        attribute faultConfirmed : Boolean;
+        attribute bootBlockOrShutoffActive : Boolean;
+    }
+    item def StartupSelfTestStatus {
+        doc
+        /* L3: pre-start self-test result gating engine start permission: the shutdown-path
+         * test (EGAS_e403) and the ROM integrity test (EGAS_e642) both must pass before the
+         * engine is allowed to run (EGAS_e404).
+         */
+        attribute shutdownPathTestPassed : Boolean;
+        attribute romIntegrityTestPassed : Boolean;
+        attribute engineStartPermitted : Boolean;
+    }
     item def InjectionCutOffRequest {
         doc
         /* L1/L2: Injection Cut Off request (EGAS_e34, FuelCutOff stage) */
@@ -138,11 +173,12 @@ package EgasArch_Common_Signals {
         /* L3/L2: power output stage shutoff / engine stop request (FullCutOff stage) */
         attribute requested : Boolean;
     }
-
-    // Todo
-    // ※ EgasArch_Common_Enums에서 OperatingMode가 주석 처리되어 있어,
-    //   Fbb_Function / Fwb_Function에서 ModeChannel을 계속 쓰신다면 OperatingMode를 복원하거나 아래를 제거하세요.
-    // item def ModeChannel {
-    //     attribute mode : OperatingMode;
-    // }
+    item def ModeChannel {
+        doc
+        /* L1/L2: current EgasBehavior-aligned operating mode, broadcast so that user
+         * functions contending for the same output resolve priority and activation
+         * explicitly (SPES 2020 Ch. 5 feature interaction).
+         */
+        attribute mode : OperatingMode;
+    }
 } // package EgasArch_Common_Signals
