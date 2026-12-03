@@ -173,12 +173,4 @@ package EgasArch_Common_Signals {
         /* L3/L2: power output stage shutoff / engine stop request (FullCutOff stage) */
         attribute requested : Boolean;
     }
-    item def ModeChannel {
-        doc
-        /* L1/L2: current EgasBehavior-aligned operating mode, broadcast so that user
-         * functions contending for the same output resolve priority and activation
-         * explicitly (SPES 2020 Ch. 5 feature interaction).
-         */
-        attribute mode : OperatingMode;
-    }
 } // package EgasArch_Common_Signals

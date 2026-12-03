@@ -8,6 +8,7 @@ package EgasArch_Lwb_Logical {
      *   - EGAS v6.0 3-Level Monitoring Concept (Fig 1 & Fig 3).
      */
     private import Allocations::*;
+    private import Connections::Connection;
     private import ModelingMetadata::*;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Common_Enums::*;
@@ -357,26 +358,34 @@ package EgasArch_Lwb_Logical {
         bind fuelCommand = l2Output.fuelCommand;
         bind dashboardOutput = l2Reaction.dashboardOutput;
 
-        // 2. Internal Logical Channels between ECU LCs (1:1 aligned with FV flows)
-        connect l1InputDiagnostics.pedalFaultOut to l1Control.pedalFaultIn;
-        connect l1InputDiagnostics.safeStateRequestOut to l1Control.safeStateRequestIn;
-        connect l1InputDiagnostics.safeStateRequestOut to l2Reaction.safeStateRequestIn;
+        // 2. Named Internal Logical Channels between ECU LCs (referenced by SM-01 ~ SM-05)
+        connection pedalFaultChannel
+            connect l1InputDiagnostics.pedalFaultOut to l1Control.pedalFaultIn;
+        connection l1DiagSafeReqToCtrlChannel
+            connect l1InputDiagnostics.safeStateRequestOut to l1Control.safeStateRequestIn;
+        connection l1DiagSafeReqToReactChannel
+            connect l1InputDiagnostics.safeStateRequestOut to l2Reaction.safeStateRequestIn;
 
-        connect l2Output.tpsFeedbackOut to l2Monitor.tpsFeedbackIn;
-        connect l2Output.throttleCmdTapOut to l2Monitor.throttleCmdIn;
+        connection tpsFeedbackTapChannel connect l2Output.tpsFeedbackOut to l2Monitor.tpsFeedbackIn;
+        connection throttleCmdTapChannel
+            connect l2Output.throttleCmdTapOut to l2Monitor.throttleCmdIn;
 
-        connect l2Monitor.safeStateRequestOut to l1Control.safeStateRequestIn;
-        connect l2Monitor.safeStateRequestOut to l2Reaction.safeStateRequestIn;
-        connect l2Monitor.externalFaultOut to l1Control.externalFaultIn;
-        connect l2Monitor.throttleFaultOut to l2Reaction.throttleFaultIn;
-        connect l2Monitor.icoRequestOut to l2Reaction.icoRequestIn;
+        connection l2SafeReqToCtrlChannel
+            connect l2Monitor.safeStateRequestOut to l1Control.safeStateRequestIn;
+        connection l2SafeReqToReactChannel
+            connect l2Monitor.safeStateRequestOut to l2Reaction.safeStateRequestIn;
+        connection externalFaultChannel
+            connect l2Monitor.externalFaultOut to l1Control.externalFaultIn;
+        connection throttleFaultChannel
+            connect l2Monitor.throttleFaultOut to l2Reaction.throttleFaultIn;
+        connection l2IcoToReactChannel connect l2Monitor.icoRequestOut to l2Reaction.icoRequestIn;
 
-        connect l1Control.demandOut to l2Reaction.demandIn;
-        connect l2Reaction.safeDemandOut to l2Output.demandIn;
-        connect l2Reaction.icoRequestOut to l2Output.icoRequestIn;
+        connection l1DemandToReactChannel connect l1Control.demandOut to l2Reaction.demandIn;
+        connection safeDemandToOutChannel connect l2Reaction.safeDemandOut to l2Output.demandIn;
+        connection reactIcoToOutChannel connect l2Reaction.icoRequestOut to l2Output.icoRequestIn;
 
-        connect l3Monitor.shutOffOut to l2Output.shutOffIn;
-        connect l3Monitor.qnaPort to l1Control.qnaPartnerPort;
+        connection l3ShutOffChannel connect l3Monitor.shutOffOut to l2Output.shutOffIn;
+        connection l3QnaChannel connect l3Monitor.qnaPort to l1Control.qnaPartnerPort;
     }
 
     // =========================================================================
@@ -580,16 +589,15 @@ package EgasArch_Lwb_Logical {
     // =========================================================================
     // End-to-End Safety Mechanisms (ISO 26262: Detection -> Judgement -> Reaction
     // + Interconnecting Channels + Timing Budget; SM-01 ~ SM-05)
-    // Modeled as `occurrence` (cross-cutting lifecycle chains referencing actual
-    // logical components via `ref part` rather than raw strings).
-    // In Technical Viewpoint, physical elements realizing each chain inherit its SM ID.
+    // All participants (ref part), channels (ref connection), and target states
+    // (ref state : TorqueLimited / FuelCutOff / FullCutOff) are strongly typed.
     // =========================================================================
     occurrence def SafetyMechanismChain {
         attribute smId : String;
         ref part detectionComponents : AsilAllocatedComponent [1..*];
         ref part reactionComponents : AsilAllocatedComponent [1..*];
-        attribute channels : String [1..*];
-        attribute targetSafeState : String;
+        ref channels : Connection [1..*];
+        ref state targetSafeState : SafeState [1..*];
         attribute fdtiBudget : DurationQuantity [0..1];
         attribute frtiBudget : DurationQuantity [0..1];
         attribute fttiLimit : DurationQuantity = sg01Ftti;
@@ -601,11 +609,8 @@ package EgasArch_Lwb_Logical {
             logicalEgasWb.accelerationPedal, logicalEgasWb.ecu.l1InputDiagnostics
         );
         ref part :>> reactionComponents = logicalEgasWb.ecu.l1Control;
-        :>> channels = (
-            "accelerationPedal.pedalOutput -> ecu.accelerationInput",
-            "ecu.l1InputDiagnostics.pedalFaultOut -> ecu.l1Control.pedalFaultIn"
-        );
-        :>> targetSafeState = "safeState.torqueLimited (limpHomeTorqueLimit)";
+        ref :>> channels = logicalEgasWb.ecu.pedalFaultChannel;
+        ref state :>> targetSafeState [1] : TorqueLimited;
         @SafetyMechanism {
             kind = MechanismKind::plausibility;
             monitoringLevel = MonitoringLevel::L1;
@@ -629,13 +634,11 @@ package EgasArch_Lwb_Logical {
         ref part :>> reactionComponents = (
             logicalEgasWb.ecu.l2Reaction, logicalEgasWb.ecu.l2Output
         );
-        :>> channels = (
-            "ecu.l2Monitor.safeStateRequestOut -> ecu.l2Reaction.safeStateRequestIn",
-            "ecu.l2Monitor.safeStateRequestOut -> ecu.l1Control.safeStateRequestIn",
-            "ecu.l2Reaction.safeDemandOut -> ecu.l2Output.demandIn",
-            "ecu.l2Reaction.dashboardOutput -> dashboardOutput"
+        ref :>> channels = (
+            logicalEgasWb.ecu.l2SafeReqToReactChannel, logicalEgasWb.ecu.l2SafeReqToCtrlChannel,
+            logicalEgasWb.ecu.l1DemandToReactChannel, logicalEgasWb.ecu.safeDemandToOutChannel
         );
-        :>> targetSafeState = "safeState.torqueLimited + optical DashboardWarning";
+        ref state :>> targetSafeState [1] : TorqueLimited;
         :>> fdtiBudget = p1Fdti;
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
@@ -664,15 +667,12 @@ package EgasArch_Lwb_Logical {
         ref part :>> reactionComponents = (
             logicalEgasWb.ecu.l2Reaction, logicalEgasWb.ecu.l2Output
         );
-        :>> channels = (
-            "throttleValve.throttleControl <-> ecu.l2Output.throttleControl",
-            "ecu.l2Output.tpsFeedbackOut -> ecu.l2Monitor.tpsFeedbackIn",
-            "ecu.l2Output.throttleCmdTapOut -> ecu.l2Monitor.throttleCmdIn",
-            "ecu.l2Monitor.throttleFaultOut -> ecu.l2Reaction.throttleFaultIn",
-            "ecu.l2Monitor.icoRequestOut -> ecu.l2Reaction.icoRequestIn",
-            "ecu.l2Reaction.icoRequestOut -> ecu.l2Output.icoRequestIn"
+        ref :>> channels = (
+            logicalEgasWb.ecu.tpsFeedbackTapChannel, logicalEgasWb.ecu.throttleCmdTapChannel,
+            logicalEgasWb.ecu.throttleFaultChannel, logicalEgasWb.ecu.l2IcoToReactChannel,
+            logicalEgasWb.ecu.reactIcoToOutChannel
         );
-        :>> targetSafeState = "safeState.fuelCutOff (irreversible ICO + currentless throttle)";
+        ref state :>> targetSafeState [1] : FuelCutOff;
         :>> fdtiBudget = p1Fdti;
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
@@ -702,13 +702,12 @@ package EgasArch_Lwb_Logical {
         ref part :>> reactionComponents = (
             logicalEgasWb.ecu.l1Control, logicalEgasWb.ecu.l2Reaction
         );
-        :>> channels = (
-            "ecu.l2Monitor.externalFaultOut -> ecu.l1Control.externalFaultIn",
-            "ecu.l2Monitor.safeStateRequestOut -> ecu.l2Reaction.safeStateRequestIn",
-            "ecu.l1InputDiagnostics.safeStateRequestOut -> ecu.l1Control.safeStateRequestIn",
-            "ecu.l1InputDiagnostics.safeStateRequestOut -> ecu.l2Reaction.safeStateRequestIn"
+        ref :>> channels = (
+            logicalEgasWb.ecu.externalFaultChannel, logicalEgasWb.ecu.l2SafeReqToReactChannel,
+            logicalEgasWb.ecu.l1DiagSafeReqToCtrlChannel,
+            logicalEgasWb.ecu.l1DiagSafeReqToReactChannel
         );
-        :>> targetSafeState = "safeState.torqueLimited (external request inhibited)";
+        ref state :>> targetSafeState [1] : TorqueLimited;
         :>> fdtiBudget = p1Fdti;
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
@@ -736,11 +735,8 @@ package EgasArch_Lwb_Logical {
             logicalEgasWb.ecu.l3Monitor, logicalEgasWb.ecu.l1Control
         );
         ref part :>> reactionComponents = logicalEgasWb.ecu.l2Output;
-        :>> channels = (
-            "ecu.l3Monitor.qnaPort <-> ecu.l1Control.qnaPartnerPort",
-            "ecu.l3Monitor.shutOffOut -> ecu.l2Output.shutOffIn (bypasses L1 & L2)"
-        );
-        :>> targetSafeState = "safeState.fullCutOff (latched until next driving cycle, OI-24)";
+        ref :>> channels = (logicalEgasWb.ecu.l3QnaChannel, logicalEgasWb.ecu.l3ShutOffChannel);
+        ref state :>> targetSafeState [1] : FullCutOff;
         :>> fdtiBudget = l3Fdti;
         :>> frtiBudget = l3Frti;
         @SafetyMechanism {
