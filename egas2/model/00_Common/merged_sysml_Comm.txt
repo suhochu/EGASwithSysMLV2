@@ -1,0 +1,655 @@
+##EgasArch_Common_Calc.sysml##
+package EgasArch_Common_Calc {
+    private import ScalarValues::*;
+    calc def isInState {
+        doc
+        /* Returns true when the given state occurrence is active. */
+        in targetState : States::StateAction [0..*];
+        return : Boolean = SequenceFunctions::notEmpty(targetState);
+    }
+} // package EgasArch_Common_Calc
+
+##EgasArch_Common_Catalog_EgasStandard.sysml##
+package EgasArch_Common_Catalog_EgasStandard {
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import ScalarValues::*;
+    private import SI::*;
+
+    attribute qnaCycleMax : DurationQuantity = 80 [milli * s] {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e369";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "Maximum Q&A repetition interval specified by EGAS.";
+        }
+    }
+
+    attribute qnaQuestionCountMin : Integer = 10 {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e340", "EGAS-e383");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "Minimum number of Q&A questions specified by EGAS.";
+        }
+    }
+
+    attribute torqueMonitorDetectionReactionBenchmark : DurationQuantity = 500 [milli * s] {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e435";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "Example benchmark only; not a generally applicable response-time limit.";
+        }
+    }
+
+    attribute shutdownPathTestIntervalDriveCycles : Integer = 1 {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e403";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "Shutdown-path test is performed once per driving cycle.";
+        }
+    }
+
+    attribute romIntegrityTestIntervalDriveCycles : Integer = 1 {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e642";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Full ROM integrity test is performed before startup once per driving cycle.";
+        }
+    }
+
+    attribute engineStartRequiresSuccessfulShutdownPathTest : Boolean = true {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e404";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "Engine operation is permitted only after the shutdown-path test succeeds.";
+        }
+    }
+} // package EgasArch_Common_Catalog_EgasStandard
+
+##EgasArch_Common_Catalog_RequirementTargets.sysml##
+package EgasArch_Common_Catalog_RequirementTargets {
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import SI::*;
+
+    attribute steadyStateTrackingLimit : PercentQuantity = 5.0 as PercentQuantity {
+        @SourceRef { document = "Legacy SHR-02-1 (Tier 1 supplier interview)"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS gives no limit; 5 percent is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
+        }
+    }
+
+    attribute interventionResponseBudget : DurationQuantity = 50 [milli * s] {
+        @SourceRef { document = "Legacy SHR-04 (chassis control meeting minutes)"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS gives no budget; 50 ms is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
+        }
+    }
+
+    attribute pedalResponseBudget : DurationQuantity = 100 [milli * s] {
+        @SourceRef { document = "Legacy SHR-08 (vehicle dynamics and ergonomics guidelines)"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS gives no budget; 100 ms is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
+        }
+    }
+
+    attribute limpHomeTorqueLimit : TorqueQuantity = 50 [N * m] {
+        @SourceRef { document = "EGAS v6.0"; itemId = (
+            "EGAS-e445", "EGAS-e446", "EGAS-e447", "EGAS-e448", "EGAS-e449",
+            "EGAS-e450", "EGAS-e451", "EGAS-e452", "EGAS-e453", "EGAS-e454",
+            "EGAS-e455", "EGAS-e456", "EGAS-e457", "EGAS-e458", "EGAS-e459",
+            "EGAS-e460", "EGAS-e461", "EGAS-e462", "EGAS-e463", "EGAS-e464",
+            "EGAS-e465"
+        ); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS 11.1.1 requires a limited torque but gives no value; 50 N*m is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
+        }
+    }
+} // package EgasArch_Common_Catalog_RequirementTargets
+
+##EgasArch_Common_Catalog_SafetyTargets.sysml##
+package EgasArch_Common_Catalog_SafetyTargets {
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import SI::*;
+    private import EgasArch_Common_Catalog_EgasStandard::torqueMonitorDetectionReactionBenchmark;
+    private import ScalarValues::Integer;
+    private import EgasArch_Common_Catalog_EgasStandard::qnaCycleMax;
+
+    attribute sg01Asil : AsilLevel = AsilLevel::B {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e83";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "ASIL B is assigned to SZ-01 by EGAS.";
+        }
+    }
+
+    attribute sg01Ftti : DurationQuantity = 1 [s] {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e87";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS requires a safe-state transition within a permissible time but gives no FTTI value; 1 s is a pilot value chosen by the AI at the T16 Gate-F on user request, above the 500 ms detection and reaction benchmark, and not approved.";
+        }
+    }
+
+    // Timing budget of path P1 (torque excess to TorqueLimited), requirement level only: FDTI + FRTI <= FTTI.
+    // Path P2 (pedal fault to limp home) has no timing in SG-01, so its FDTI, FRTI and FTTI stay tbd and have no value.
+    attribute p1Fdti : DurationQuantity = torqueMonitorDetectionReactionBenchmark {
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e435";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The pilot reads the EGAS detection and reaction benchmark as the fault detection time; with the pilot FRTI and FTTI the budget is a self-fulfilling assumption, not approved.";
+        }
+    }
+
+    attribute p1Frti : DurationQuantity = 300 [milli * s] {
+        @SourceRef {
+            document = "ISO 26262-1:2018";
+            itemId = "FTTI, FDTI and FRTI definitions";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "The standard gives the relation, not a value. EGAS gives no fault reaction time; 300 ms leaves a 200 ms margin to the pilot FTTI sg01Ftti and is not approved.";
+        }
+    }
+
+    attribute sudConfirmationTime : DurationQuantity = 100 [milli * s] {
+        @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SUD excess confirmation time inside p1Fdti: EGAS gives no value; pilot candidate slightly above qnaCycleMax 80 ms, not approved (A-19).";
+        }
+    }
+
+    attribute l3WrongAnswerThreshold : Integer = 3 {
+        @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Number of consecutive wrong Q&A answers to confirm an L3 fault; pilot assumption (A-19).";
+        }
+    }
+
+    attribute l3Fdti : DurationQuantity = 240 [milli * s] {
+        @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SG-01 path P3: l3WrongAnswerThreshold * qnaCycleMax = 240 ms, not approved (A-19).";
+        }
+    }
+
+    attribute l3Frti : DurationQuantity = 300 [milli * s] {
+        @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SG-01 path P3: EGAS gives no shut off reaction time; pilot candidate equal to p1Frti 300 ms, not approved (A-19). The sum 540 ms leaves 460 ms to sg01Ftti.";
+        }
+    }
+
+    assert constraint sudConfirmationWithinP1Fdti {
+        doc
+        /* SUD excess confirmation time stays within P1 FDTI. */
+        sudConfirmationTime <= p1Fdti
+    }
+
+    assert constraint l3FdtiDerivation {
+        doc
+        /* L3 FDTI equals wrong-answer threshold multiplied by max Q&A cycle. */
+        l3Fdti == l3WrongAnswerThreshold * qnaCycleMax
+    }
+
+    assert constraint p1TimingBudget {
+        doc
+        /* SG-01 path P1: FDTI plus FRTI stay within the FTTI. */
+        p1Fdti + p1Frti <= sg01Ftti
+    }
+
+    assert constraint p3TimingBudget {
+        doc
+        /* SG-01 path P3: L3 FDTI plus L3 FRTI stay within the FTTI. */
+        l3Fdti + l3Frti <= sg01Ftti
+    }
+} // package EgasArch_Common_Catalog_SafetyTargets
+
+##EgasArch_Common_Contraint.sysml##
+package EgasArch_Common_Constraint {} // package EgasArch_Common_Constraint
+
+##EgasArch_Common_Enums.sysml##
+package EgasArch_Common_Enums {
+    enum def AsilLevel {
+        enum QM;
+        enum A;
+        enum B;
+        enum C;
+        enum D;
+    }
+
+    enum def SeverityClass {
+        enum S0;
+        enum S1;
+        enum S2;
+        enum S3;
+    }
+
+    enum def ExposureClass {
+        enum E0;
+        enum E1;
+        enum E2;
+        enum E3;
+        enum E4;
+    }
+
+    enum def ControllabilityClass {
+        enum C0;
+        enum C1;
+        enum C2;
+        enum C3;
+    }
+
+    enum def MonitoringLevel {
+        enum L1;
+        enum L2;
+        enum L3;
+    }
+
+    enum def FaultClass {
+        enum singlePoint;
+        enum residual;
+        enum dualPointDetected;
+        enum dualPointLatent;
+        enum safe;
+    }
+
+    enum def DefectState {
+        enum assumed;
+        enum confirmed;
+    }
+
+    enum def ReactionKind {
+        enum limpHome;
+        enum injectionCutOff;
+        enum softwareReset;
+        enum hardwareReset;
+        enum powerStageShutoff;
+    }
+
+    enum def ValueStatusKind {
+        enum 'standard';
+        enum project;
+        enum pilotAssumed;
+        enum tbd;
+        enum reviewed;
+    }
+
+    enum def GoalKind {
+        enum hard;
+        enum soft;
+    }
+
+    enum def GoalRefinementKind {
+        enum AND;
+        enum OR;
+    }
+
+    enum def ScenarioKind {
+        enum main;
+        enum alternative;
+        enum exception;
+    }
+
+    enum def SafetyRequirementLevel {
+        enum FSR;
+        enum TSR;
+    }
+
+    enum def AsilOrigin {
+        enum inherited;
+        enum decomposed;
+    }
+
+    enum def MechanismKind {
+        enum plausibility;
+        enum monitor;
+        enum questionAnswer;
+    }
+
+    enum def SafetyGoalId {
+        'SZ-01';
+        'SZ-02';
+        'SZ-03';
+        'SZ-04';
+    }
+
+    enum def InterventionKind {
+        enum absolute;
+        enum relative;
+    }
+
+    enum def OperatingMode {
+        doc
+        /* EGAS system operating mode, in 1:1 correspondence with the EgasBehavior states of
+         * EgasArch_Beh_Behavior (off; normalDriving.driverDemand / externalIntervention /
+         * brakeOverride; safeState.torqueLimited / fuelCutOff / fullCutOff). ModeChannel
+         * carries this mode so that user functions contending for the same output
+         * (torque, air, fuel, warning) resolve priority and activation explicitly
+         * (SPES 2020 Ch. 5 feature interaction).
+         */
+        enum off;
+        enum driverDemand;
+        enum externalIntervention;
+        enum brakeOverride;
+        enum torqueLimited;
+        enum fuelCutOff;
+        enum fullCutOff;
+    }
+} // package EgasArch_Common_Enums
+
+##EgasArch_Common_Metadata.sysml##
+package EgasArch_Common_Metadata {
+    private import EgasArch_Common_Enums::*;
+    private import ScalarValues::*;
+
+    metadata def SourceRef {
+        attribute document : String;
+        attribute itemId : String [0..*];
+        attribute page : Integer [0..1];
+    }
+
+    metadata def ValueStatus {
+        attribute status : ValueStatusKind;
+        attribute reviewer : String [0..1];
+        attribute rationale : String [0..1];
+    }
+
+    metadata def GoalData {
+        attribute kind : GoalKind;
+        attribute refinement : GoalRefinementKind [0..1];
+    }
+
+    metadata def GoalConflict;
+
+    metadata def GoalContribution;
+    metadata def SafetyMechanism {
+        doc
+        /* DC and FIT are not modeled: EGAS gives no values and the hardware metric targets need an edition check. */
+        attribute kind : MechanismKind;
+        attribute monitoringLevel : MonitoringLevel;
+        attribute detects : String;
+        attribute derivedFrom : String;
+    }
+
+    metadata def FailureMode {
+        doc
+        /* Common cause failure of a shared input or resource. Naming it does not show independence; DC and FIT are not modeled. */
+        attribute mode : String;
+        attribute effect : String;
+        attribute propagatesTo : String [1..*];
+        attribute detectedBy : String [0..*];
+    }
+
+    metadata def IndependenceConstraint {
+        doc
+        /* Intended independence of a monitoring path and its freedom-from-interference (FFI) targets. demonstrated is true only when an approved analysis shows the independence; naming the constraint does not. */
+        attribute path : String [1..*];
+        attribute isolatedFrom : String [1..*];
+        attribute sharedResources : String [0..*];
+        attribute ffiTargets : String [0..*];
+        attribute demonstrated : Boolean;
+    }
+
+    metadata def AbstractionLayer {
+        attribute layer : Integer;
+    }
+
+    metadata def SafetyRequirementData {
+        attribute level : SafetyRequirementLevel;
+        attribute asil : AsilLevel default AsilLevel::B;
+        attribute asilOrigin : AsilOrigin;
+    }
+} // package EgasArch_Common_Metadata
+
+##EgasArch_Common_Signals.sysml##
+package EgasArch_Common_Signals {
+    doc
+    /* EGAS 시스템 경계 신호, 내부 3대 서브시스템(Pedal/ECU/ThrottleValve) 간 신호, ECU 내부 신호를 정의한다. 
+     * 수치 한계와 시간 값은 두지 않는다.
+     */
+    private import ISQ::*;
+    private import ScalarValues::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+
+    // 1. System Boundary Signals (External Actors <-> EGAS-System, EGAS Fig 1)
+    item def DriverPedalActuation {
+        doc
+        /* Driver -> AccelerationPedal (physical actuation) */
+        attribute accelerationPedalTravel : PercentQuantity;
+    }
+
+    item def DriverBrakeActuation {
+        doc
+        /* Driver physical brake pedal actuation (mechanical/human input). */
+        attribute brakePedalTravel : PercentQuantity;
+    }
+
+    item def CruiseControlRequest {
+        doc
+        /* CruiseControlLever (opt) -> ECU (EGAS Fig 1, FSR-03/04/08) */
+        attribute active : Boolean;
+        attribute cancelRequested : Boolean;
+        attribute targetSpeed : SpeedQuantity [0..1];
+    }
+    item def BrakePedalPosition {
+        doc
+        /* Brake -> ECU (EGAS_e38 SS/BTS redundant brake signals, EGAS_e198, 11.1.5) */
+        attribute pressure : ISQ::PressureValue;
+        attribute stopLightSwitchActive : Boolean;
+        attribute brakeTestSwitchActive : Boolean;
+    }
+    item def EngineSensorData {
+        doc
+        /* Engine (Add. Sensors/Components) -> ECU (EGAS_e137~e138, e228~e229) */
+        attribute engineSpeed : AngularVelocityQuantity;
+        attribute intakeAirMassFlow : MassFlowRateQuantity [0..1];
+    }
+
+    item def TorqueInterventionRequest {
+        doc
+        /* External ECU (TCU, ESP, AC) -> ECU (EGAS_e51, SReq-04: transmission & actuality check) */
+        attribute requestedTorqueDelta : TorqueQuantity;
+        attribute interventionType : InterventionKind;
+        attribute aliveCounter : Integer;
+        attribute checksum : Integer;
+    }
+    item def IntakeAirFlow {
+        doc
+        /* ThrottleValve -> Engine (air path) */
+        attribute massFlow : MassFlowRateQuantity;
+    }
+    item def FuelIgnitionCommand {
+        doc
+        /* ECU -> Fuel Injection & Ignition System */
+        attribute injectionPulseWidth : DurationQuantity;
+    }
+    item def DashboardWarning {
+        doc
+        /* ECU -> Dashboard HMI (EGAS_e52 optical driver warning) */
+        attribute warningActive : Boolean;
+    }
+
+    item def IgnitionSignal {
+        doc
+        /* Ignition switch (Terminal 15) -> ECU: physical ignition key position, used for the
+         * independent safe engine stop on ignition off (EGAS SReq-06, EGAS_e110, SYSR-19).
+         */
+        attribute terminal15On : Boolean;
+    }
+
+    // 2. EGAS Internal Subsystem Signals (Pedal <-> ECU <-> ThrottleValve)
+    item def AccelerationPedalPosition {
+        doc
+        /* AccelerationPedal -> ECU: redundant channels PVS1 and PVS2 (SReq-01, 10.1.2.2) */
+        attribute pvs1Percentage : PercentQuantity;
+        attribute pvs2Percentage : PercentQuantity;
+    }
+    item def ThrottleControlCommand {
+        doc
+        /* ECU -> ThrottleValve: target angle & power-stage enable (11.1.2 throttle actuator currentless) */
+        attribute targetAngle : PercentQuantity;
+        attribute powerStageEnabled : Boolean;
+    }
+    item def ThrottlePositionFeedback {
+        doc
+        /* ThrottleValve -> ECU: redundant channels TPS1 and TPS2 (SReq-02, 10.1.2.1) */
+        attribute tps1Percentage : PercentQuantity;
+        attribute tps2Percentage : PercentQuantity;
+    }
+
+    // 3. ECU Internal Signals (L1 / L2 / L3 & User Functions)
+    item def TorqueDemand {
+        doc
+        /* Internal absolute torque demand (differs from relative TorqueInterventionRequest at boundary) */
+        attribute requestedTorque : TorqueQuantity;
+    }
+    item def TorqueExcessFlag {
+        doc
+        /* L2: result of permissible vs. actual torque comparison */
+        attribute excessDetected : Boolean;
+    }
+    item def SafeStateRequest {
+        doc
+        /* L2: confirmed torque excess or sensor/actuator fault requesting safe state */
+        attribute requested : Boolean;
+    }
+    item def PedalFaultStatus {
+        doc
+        /* L1/L2: confirmed fault of pedal value sensor channels (FSR-03) */
+        attribute faultConfirmed : Boolean;
+    }
+    item def ThrottleFaultStatus {
+        doc
+        /* L1/L2: confirmed fault of throttle position sensor or actuator (FSR-03, FSR-05) */
+        attribute faultConfirmed : Boolean;
+    }
+    item def ExternalRequestFaultStatus {
+        doc
+        /* L1/L2: faulty/missing external torque request (FSR-04) */
+        attribute faultConfirmed : Boolean;
+    }
+    item def BrakeCruiseFaultStatus {
+        doc
+        /* L1/L2: confirmed fault of the brake switch or cruise control lever sensor, with
+         * cruise control switched off as the reaction (EGAS SReq-03, FSR-03, SYSR-18).
+         */
+        attribute faultConfirmed : Boolean;
+        attribute cruiseControlSwitchedOff : Boolean;
+    }
+    item def PowerProgrammingFaultStatus {
+        doc
+        /* L2/L3: confirmed programming (ROM/program-flow) integrity or power-supply fault,
+         * with boot block or power-stage shutoff enforced as the reaction
+         * (EGAS SReq-06, FSR-06, SYSR-20).
+         */
+        attribute faultConfirmed : Boolean;
+        attribute bootBlockOrShutoffActive : Boolean;
+    }
+    item def StartupSelfTestStatus {
+        doc
+        /* L3: pre-start self-test result gating engine start permission: the shutdown-path
+         * test (EGAS_e403) and the ROM integrity test (EGAS_e642) both must pass before the
+         * engine is allowed to run (EGAS_e404).
+         */
+        attribute shutdownPathTestPassed : Boolean;
+        attribute romIntegrityTestPassed : Boolean;
+        attribute engineStartPermitted : Boolean;
+    }
+    item def InjectionCutOffRequest {
+        doc
+        /* L1/L2: Injection Cut Off request (EGAS_e34, FuelCutOff stage) */
+        attribute icoRequested : Boolean;
+        attribute irreversible : Boolean;
+    }
+    item def QnaQuestion {
+        doc
+        /* L3: Q&A question from independent monitoring module (L3_MM) to function controller (L3_SW) */
+        attribute questionId : Integer;
+    }
+    item def QnaAnswer {
+        doc
+        /* L3: Q&A answer from function controller (L3_SW) to monitoring module (L3_MM) */
+        attribute answerId : Integer;
+    }
+    item def ShutOffRequest {
+        doc
+        /* L3/L2: power output stage shutoff / engine stop request (FullCutOff stage) */
+        attribute requested : Boolean;
+    }
+    item def ModeChannel {
+        doc
+        /* L1/L2: current EgasBehavior-aligned operating mode, broadcast so that user
+         * functions contending for the same output resolve priority and activation
+         * explicitly (SPES 2020 Ch. 5 feature interaction).
+         */
+        attribute mode : OperatingMode;
+    }
+} // package EgasArch_Common_Signals
+
+##EgasArch_Common_Units.sysml##
+package EgasArch_Common_Units {
+    private import ISQ::*;
+    private import ScalarValues::*;
+
+    attribute def DurationQuantity :> ISQ::DurationValue;
+    attribute def TorqueQuantity :> ISQ::TorqueValue;
+    attribute def MassFlowRateQuantity :> ISQ::MassFlowRateValue;
+    attribute def AngularVelocityQuantity :> ISQ::AngularVelocityValue;
+    attribute def PressureQuantity :> ISQ::PressureValue;
+    attribute def SpeedQuantity :> ISQ::SpeedValue;
+
+    alias PercentQuantity for Real;
+} // package EgasArch_Common_Units
+

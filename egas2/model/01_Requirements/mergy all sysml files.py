@@ -101,6 +101,6 @@ if __name__ == "__main__":
     current_working_dir = Path.cwd()
     
     # 결과 파일명 지정
-    OUTPUT_FILE = "merged_sysml.txt"
+    OUTPUT_FILE = "merged_sysml_RV.txt"
     
     merge_sysml_to_txt(current_working_dir, OUTPUT_FILE)

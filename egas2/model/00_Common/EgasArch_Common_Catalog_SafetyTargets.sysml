@@ -92,6 +92,64 @@ package EgasArch_Common_Catalog_SafetyTargets {
         }
     }
 
+    // =========================================================================
+    // Simulation-Ready Fault Detection Thresholds & Debounce Times (SM-01, SM-03, SM-04)
+    // Used as Simulink / Stateflow parameterization targets alongside SM-02 & SM-05.
+    // =========================================================================
+    attribute pvsDeviationLimit : PercentQuantity = 5.0 as PercentQuantity {
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e105", "EGAS-e445"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SM-01 (PVS1/PVS2 plausibility): EGAS gives no numeric deviation bound; 5.0% is a pilot simulation parameter.";
+        }
+    }
+
+    attribute pvsConfirmationTime : DurationQuantity = 50 [milli * s] {
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e105", "EGAS-e107"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SM-01 (PVS fault debounce): EGAS gives no numeric debounce time; 50 ms is a pilot simulation parameter well within sg01Ftti.";
+        }
+    }
+
+    attribute tpsDeviationLimit : PercentQuantity = 5.0 as PercentQuantity {
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e106", "EGAS-e468"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SM-03 (TPS1/TPS2 plausibility): EGAS gives no numeric deviation bound; 5.0% is a pilot simulation parameter.";
+        }
+    }
+
+    attribute throttleTrackingErrorLimit : PercentQuantity = 7.0 as PercentQuantity {
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e109", "EGAS-e488"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SM-03 (throttle actuator clamping/regulator error): EGAS gives no numeric tracking bound; 7.0% is a pilot simulation parameter.";
+        }
+    }
+
+    attribute tpsConfirmationTime : DurationQuantity = 50 [milli * s] {
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e106", "EGAS-e109"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SM-03 (TPS/actuator fault debounce): EGAS gives no numeric confirmation time; 50 ms is a pilot simulation parameter inside p1Fdti.";
+        }
+    }
+
+    attribute extRequestTimeout : DurationQuantity = 100 [milli * s] {
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SM-04 (external torque request actuality/alive-counter timeout): EGAS gives no numeric timeout; 100 ms is a pilot simulation parameter inside p1Fdti.";
+        }
+    }
+
     assert constraint sudConfirmationWithinP1Fdti {
         doc
         /* SUD excess confirmation time stays within P1 FDTI. */
@@ -114,5 +172,13 @@ package EgasArch_Common_Catalog_SafetyTargets {
         doc
         /* SG-01 path P3: L3 FDTI plus L3 FRTI stay within the FTTI. */
         l3Fdti + l3Frti <= sg01Ftti
+    }
+
+    assert constraint smDebounceWithinP1Fdti {
+        doc
+        /* SM-01, SM-03, and SM-04 pilot confirmation/timeout bounds stay within P1 FDTI. */
+        pvsConfirmationTime <= p1Fdti and
+        tpsConfirmationTime <= p1Fdti and
+        extRequestTimeout <= p1Fdti
     }
 } // package EgasArch_Common_Catalog_SafetyTargets

@@ -152,7 +152,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -183,7 +183,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -219,7 +219,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -256,7 +256,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -295,7 +295,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -326,7 +326,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -366,7 +366,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -403,7 +403,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {
@@ -444,7 +444,7 @@ package EgasArch_Sysr_Requirement {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @SourceRef {

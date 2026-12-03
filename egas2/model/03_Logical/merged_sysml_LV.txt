@@ -1,0 +1,1041 @@
+##01_EgasArch_Lbb_Logical.sysml##
+package EgasArch_Lbb_Logical {
+    private import EgasArch_Ctx_Context::EgasSystem;
+
+    part def LogicalEgasSystem :> EgasSystem {
+        doc
+        /* Logical black box. It adopts the boundary of the functional black box and inherits its ports from EgasSystem. */
+    }
+} // package EgasArch_Lbb_Logical
+
+##02_EgasArch_Lwb_Logical.sysml##
+package EgasArch_Lwb_Logical {
+    doc
+    /* SPES 2020 Logical Viewpoint - Logical White Box (Abstraction Layer 0).
+     * Decomposes LogicalEgasSystem consistently with:
+     *   - RV Context (EgasArch_Ctx_Context: 3 subsystems, 8 external ports)
+     *   - RV Requirements (EgasArch_Sysr_Requirement: SYSR-01 ~ SYSR-21)
+     *   - FV Functions (EgasArch_Fbb_Function UF-01~10, EgasArch_Fwb_Function FN-01~14)
+     *   - EGAS v6.0 3-Level Monitoring Concept (Fig 1 & Fig 3).
+     */
+    private import Allocations::*;
+    private import EgasArch_Common_Signals::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Catalog_SafetyTargets::sg01Asil;
+    private import EgasArch_Ctx_Context::*;
+    private import EgasArch_Sysr_Requirement::*;
+    private import EgasArch_Fbb_Function::*;
+    private import EgasArch_Fwb_Function::*;
+    private import EgasArch_Lbb_Logical::*;
+
+    // =========================================================================
+    // Internal Logical Channel Port Definitions (Receiver uses conjugate '~')
+    // =========================================================================
+    port def PedalFaultPort {
+        doc
+        /* Confirmed pedal value sensor fault status (PVS1/PVS2 plausibility). */
+        out item pedalFault : PedalFaultStatus;
+    }
+
+    port def ThrottleFaultPort {
+        doc
+        /* Confirmed throttle position sensor or actuator fault status (TPS1/TPS2). */
+        out item throttleFault : ThrottleFaultStatus;
+    }
+
+    port def ExternalRequestFaultPort {
+        doc
+        /* Faulty, corrupted, or missing external ECU torque-increasing request (FSR-04). */
+        out item externalFault : ExternalRequestFaultStatus;
+    }
+
+    port def SafeStateRequestPort {
+        doc
+        /* L2 request to enter or maintain a safe state (Stage 1 TorqueLimited or higher). */
+        out item safeStateRequest : SafeStateRequest;
+    }
+
+    port def InjectionCutOffPort {
+        doc
+        /* Stage 2 Safe State (FuelCutOff): irreversible ICO request (EGAS_e34, FSR-05). */
+        out item icoRequest : InjectionCutOffRequest;
+    }
+
+    port def ShutOffPort {
+        doc
+        /* Stage 3 Safe State (FullCutOff): independent power-output-stage shutoff (FSR-07). */
+        out item shutOffRequest : ShutOffRequest;
+    }
+
+    port def QnaPort {
+        doc
+        /* L3 Question & Answer channel between L3_MM (l3Monitor) and L3_SW (l1Control). */
+        out item question : QnaQuestion;
+        in item answer : QnaAnswer;
+    }
+
+    port def TorqueDemandPort {
+        doc
+        /* Internal absolute torque demand channel within ECU. */
+        out item demand : TorqueDemand;
+    }
+
+    port def ThrottleFeedbackTapPort {
+        doc
+        /* Internal tap forwarding raw TPS1/TPS2 feedback from ThrottleControlPort to L2 monitoring. */
+        out item feedback : ThrottlePositionFeedback;
+    }
+
+    // =========================================================================
+    // Safety-Allocated Logical Component Base Definition
+    // =========================================================================
+    part def AsilAllocatedComponent {
+        doc
+        /* Logical Component (LC) carrying inherited ASIL B from SG-01 (EGAS-e90).
+         * No ASIL decomposition is claimed because L1/L2 independence is not yet demonstrated.
+         */
+        attribute asil : AsilLevel = sg01Asil;
+        attribute asilOrigin : AsilOrigin = AsilOrigin::inherited;
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = "EGAS-e90";
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "ASIL B follows SG-01 and FSR-01~07; LC allocation is pending user approval (OI-07).";
+        }
+    }
+
+    // =========================================================================
+    // EGAS Subsystem Logical Components (AccelerationPedal & ThrottleValve)
+    // =========================================================================
+    part def LogicalAccelerationPedalComponent :> LogicalAccelerationPedal, AsilAllocatedComponent {
+        doc
+        /* LC (Subsystem): Provides redundant, plausibility-checkable dual-channel
+         * accelerator pedal signals (PVS1/PVS2) to the ECU (FSR-01, SYSR-16).
+         */
+        @SafetyMechanism {
+            kind = MechanismKind::plausibility;
+            monitoringLevel = MonitoringLevel::L1;
+            detects = "Single-channel electrical or mechanical fault in PVS1/PVS2";
+            derivedFrom = "sysrPedalRedundantSignals";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e75", "EGAS-e95", "EGAS-e105", "EGAS-e168");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Dual-channel PVS assembly allocation and ASIL B are directly given by EGAS.";
+        }
+    }
+
+    part def LogicalThrottleValveComponent :> LogicalThrottleValve, AsilAllocatedComponent {
+        doc
+        /* LC (Subsystem): Actuates intake airflow per ECU ThrottleControlCommand,
+         * returns dual-channel position feedback (TPS1/TPS2), and falls back to
+         * mechanical default position when powerStageEnabled is false (FSR-02, SYSR-17).
+         */
+        @SafetyMechanism {
+            kind = MechanismKind::plausibility;
+            monitoringLevel = MonitoringLevel::L1;
+            detects = "Single-channel position drift or electrical fault in TPS1/TPS2";
+            derivedFrom = "sysrThrottleRedundantSignals";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e77", "EGAS-e96", "EGAS-e106", "EGAS-e154");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Dual-channel TPS assembly allocation and ASIL B are directly given by EGAS.";
+        }
+    }
+
+    // =========================================================================
+    // ECU Internal Logical Components (EGAS 3-Level Monitoring Concept, Fig 3)
+    // =========================================================================
+    part def L1InputDiagnosticsComponent :> AsilAllocatedComponent {
+        doc
+        /* LC (ECU-L1): Input signal diagnostics performing dual-channel PVS1/PVS2
+         * plausibility (UF-04 / FN-08, FN-09) and brake/cruise sensor plausibility
+         * checks (SYSR-05, SYSR-18).
+         */
+        @SafetyMechanism {
+            kind = MechanismKind::plausibility;
+            monitoringLevel = MonitoringLevel::L1;
+            detects = "Fault of pedal value sensor channels (PVS1/PVS2) or brake/cruise sensors";
+            derivedFrom = "sysrPedalSensorFaultDetection";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e105", "EGAS-e107", "EGAS-e120", "EGAS-e504");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS requires input plausibility checks (SReq-01, SReq-03); LC partitioning is a pilot design (OI-07).";
+        }
+        port accelerationInput : AccelerationInputPort;
+        port brakeInput : BrakeInputPort;
+        port cruiseControlInput : CruiseControlPort;
+        port pedalFaultOut : PedalFaultPort;
+    }
+
+    part def L1ControlComponent :> AsilAllocatedComponent {
+        doc
+        /* LC (ECU-L1): Function level torque arbitration and control. Arbitrates pedal,
+         * cruise control, brake override (SYSR-10), and external ECU torque reduction
+         * (SYSR-12, SYSR-13), enforces limp-home torque limit on pedal fault (UF-05,
+         * SYSR-06), tracks steady-state torque (SYSR-15), and hosts L3_SW Q&A partner
+         * answering (UF-09).
+         */
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e119", "EGAS-e120", "EGAS-e197", "EGAS-e344");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "Consolidates L1 control UFs (UF-05, UF-06, UF-09) into one cohesive LC.";
+        }
+        port accelerationInput : AccelerationInputPort;
+        port cruiseControlInput : CruiseControlPort;
+        port brakeInput : BrakeInputPort;
+        port torqueIntervention : TorqueInterventionPort;
+        port pedalFaultIn : ~PedalFaultPort;
+        port externalFaultIn : ~ExternalRequestFaultPort;
+        port safeStateRequestIn : ~SafeStateRequestPort;
+        port demandOut : TorqueDemandPort;
+        port qnaPartnerPort : ~QnaPort;
+    }
+
+    part def L2MonitorComponent :> AsilAllocatedComponent {
+        doc
+        /* LC (ECU-L2): Independent central functional monitoring level.
+         * Compares permissible vs. actual torque (UF-01), confirms persistent excess
+         * (UF-02), checks TPS1/TPS2 and actuator plausibility (UF-10, SYSR-07, SYSR-09),
+         * validates external torque-increasing requests (SYSR-08), monitors brake/cruise
+         * plausibility (SYSR-18), and coordinates with programming/power monitoring (SYSR-20).
+         * Refined one abstraction layer down by L2MonitorSudComponent (Layer 1).
+         */
+        @SafetyMechanism {
+            kind = MechanismKind::monitor;
+            monitoringLevel = MonitoringLevel::L2;
+            detects =
+                "Impermissible torque excess, TPS/actuator faults, or faulty external torque-increasing requests";
+            derivedFrom = "sysrTorqueComparison";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e108", "EGAS-e109", "EGAS-e110", "EGAS-e121", "EGAS-e122", "EGAS-e123",
+                "EGAS-e127", "EGAS-e204", "EGAS-e205"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS specifies L2 central functional monitoring; LC boundary aligns with SUD-L2-01~06 (OI-07).";
+        }
+        port accelerationInput : AccelerationInputPort;
+        port cruiseControlInput : CruiseControlPort;
+        port brakeInput : BrakeInputPort;
+        port torqueIntervention : TorqueInterventionPort;
+        port sensorInput : SensorInputPort;
+        port tpsFeedbackIn : ~ThrottleFeedbackTapPort;
+        port torqueMonitor : TorqueMonitorPort;
+        port safeStateRequestOut : SafeStateRequestPort;
+        port externalFaultOut : ExternalRequestFaultPort;
+        port throttleFaultOut : ThrottleFaultPort;
+        port icoRequestOut : InjectionCutOffPort;
+    }
+
+    part def L2ReactionComponent :> AsilAllocatedComponent {
+        doc
+        /* LC (ECU-L2): Independent safe-state reaction arbiter (UF-03 / FN-06, FN-07).
+         * Enforces Stage 1 (TorqueLimited) demand override, inhibits faulty external
+         * torque requests (SYSR-08), escalates actuator faults to Stage 2 irreversible
+         * ICO (SYSR-09, SYSR-21), and drives optical driver warning on dashboardOutput
+         * (EGAS-e52, SYSR-03).
+         */
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e52", "EGAS-e87", "EGAS-e127", "EGAS-e489");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Separates L2 fault reaction arbitration and driver warning from L1 control.";
+        }
+        port dashboardOutput : DashboardPort;
+        port safeStateRequestIn : ~SafeStateRequestPort;
+        port externalFaultIn : ~ExternalRequestFaultPort;
+        port throttleFaultIn : ~ThrottleFaultPort;
+        port icoRequestIn : ~InjectionCutOffPort;
+        port demandIn : ~TorqueDemandPort;
+        port safeDemandOut : TorqueDemandPort;
+        port icoRequestOut : InjectionCutOffPort;
+    }
+
+    part def L2OutputComponent :> AsilAllocatedComponent {
+        doc
+        /* LC (ECU-OutputStage): Actuator output stage for throttle control (air path)
+         * and fuel/ignition commands (UF-07, SYSR-14). Receives safe torque demand and
+         * Stage 2 ICO requests from L2Reaction (de-energizing throttle actuator and
+         * cutting fuel injection, SYSR-09), and receives independent Stage 3 shut-off
+         * requests directly from L3Monitor bypassing L1/L2 (EGAS-e127, SYSR-04).
+         * Also executes independent safe engine stop on ignition off (T15=off, SYSR-19)
+         * and taps raw TPS1/TPS2 feedback to L2Monitor.
+         */
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e127", "EGAS-e403", "EGAS-e404", "EGAS-e441", "EGAS-e489");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Shared actuator output stage with independent L2 ICO and L3 shut-off paths (OI-21, OI-24).";
+        }
+        port sensorInput : SensorInputPort;
+        port throttleControl : ThrottleControlPort;
+        port tpsFeedbackOut : ThrottleFeedbackTapPort;
+        port fuelCommand : FuelCommandPort;
+        port demandIn : ~TorqueDemandPort;
+        port icoRequestIn : ~InjectionCutOffPort;
+        port shutOffIn : ~ShutOffPort;
+    }
+
+    part def L3MonitorComponent :> AsilAllocatedComponent {
+        doc
+        /* LC (ECU-L3): Independent monitoring module (L3_MM) executing cyclic Q&A
+         * checks with L3_SW in l1Control (UF-08 / FN-12, FN-13), monitoring controller
+         * memory/programming/power integrity (SYSR-20), supporting independent engine
+         * stop on T15=off (SYSR-19), and triggering Stage 3 (FullCutOff) reset or
+         * irreversible power-stage shut-off directly at l2Output (SYSR-04, SYSR-21).
+         */
+        @SafetyMechanism {
+            kind = MechanismKind::questionAnswer;
+            monitoringLevel = MonitoringLevel::L3;
+            detects =
+                "Function controller integrity faults via wrong/missing Q&A answers or power/ROM faults";
+            derivedFrom = "sysrControllerMonitoring";
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e111", "EGAS-e124", "EGAS-e125", "EGAS-e126", "EGAS-e127", "EGAS-e339",
+                "EGAS-e340", "EGAS-e369", "EGAS-e383", "EGAS-e498"
+            );
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS specifies physically independent L3_MM (SReq-07); LC assignment is a pilot design (OI-07).";
+        }
+        port qnaPort : QnaPort;
+        port shutOffOut : ShutOffPort;
+    }
+
+    // =========================================================================
+    // Composite Logical ECU (Decomposing LogicalEngineControlUnit)
+    // =========================================================================
+    part def LogicalEcuWbComponent :> LogicalEngineControlUnit {
+        doc
+        /* White-box logical decomposition of EngineControlUnit into the 6 LCs
+         * realizing EGAS Level 1, Level 2, Output Stage, and Level 3 monitoring.
+         */
+        part l1InputDiagnostics : L1InputDiagnosticsComponent;
+        part l1Control : L1ControlComponent;
+        part l2Monitor : L2MonitorComponent;
+        part l2Reaction : L2ReactionComponent;
+        part l2Output : L2OutputComponent;
+        part l3Monitor : L3MonitorComponent;
+
+        // 1. ECU Boundary Port Delegations (using 'bind' to preserve port directions)
+        bind accelerationInput = l1InputDiagnostics.accelerationInput;
+        bind accelerationInput = l1Control.accelerationInput;
+        bind accelerationInput = l2Monitor.accelerationInput;
+
+        bind cruiseControlInput = l1InputDiagnostics.cruiseControlInput;
+        bind cruiseControlInput = l1Control.cruiseControlInput;
+        bind cruiseControlInput = l2Monitor.cruiseControlInput;
+
+        bind brakeInput = l1InputDiagnostics.brakeInput;
+        bind brakeInput = l1Control.brakeInput;
+        bind brakeInput = l2Monitor.brakeInput;
+
+        bind torqueIntervention = l1Control.torqueIntervention;
+        bind torqueIntervention = l2Monitor.torqueIntervention;
+
+        bind sensorInput = l2Output.sensorInput;
+        bind sensorInput = l2Monitor.sensorInput;
+
+        bind torqueMonitor = l2Monitor.torqueMonitor;
+
+        bind throttleControl = l2Output.throttleControl;
+        bind fuelCommand = l2Output.fuelCommand;
+        bind dashboardOutput = l2Reaction.dashboardOutput;
+
+        // 2. Internal Logical Channels between ECU LCs (projected from FV flows & RV safety paths)
+        connect l1InputDiagnostics.pedalFaultOut to l1Control.pedalFaultIn;
+        connect l2Output.tpsFeedbackOut to l2Monitor.tpsFeedbackIn;
+
+        connect l2Monitor.safeStateRequestOut to l1Control.safeStateRequestIn;
+        connect l2Monitor.safeStateRequestOut to l2Reaction.safeStateRequestIn;
+        connect l2Monitor.externalFaultOut to l1Control.externalFaultIn;
+        connect l2Monitor.externalFaultOut to l2Reaction.externalFaultIn;
+        connect l2Monitor.throttleFaultOut to l2Reaction.throttleFaultIn;
+        connect l2Monitor.icoRequestOut to l2Reaction.icoRequestIn;
+
+        connect l1Control.demandOut to l2Reaction.demandIn;
+        connect l2Reaction.safeDemandOut to l2Output.demandIn;
+        connect l2Reaction.icoRequestOut to l2Output.icoRequestIn;
+
+        connect l3Monitor.shutOffOut to l2Output.shutOffIn;
+        connect l3Monitor.qnaPort to l1Control.qnaPartnerPort;
+    }
+
+    // =========================================================================
+    // Root Logical White Box Instance (Preserving EgasSystem 3-Subsystem Structure)
+    // =========================================================================
+    part logicalEgasWb : LogicalEgasSystem {
+        doc
+        /* Root logical component architecture of the EGAS system.
+         * Redefines the 3 subsystems inherited from EgasSystem with logical
+         * components while preserving all 8 external boundary delegations and
+         * inter-subsystem connections (Pedal <-> ECU <-> ThrottleValve).
+         */
+        part :>> accelerationPedal : LogicalAccelerationPedalComponent;
+        part :>> ecu : LogicalEcuWbComponent;
+        part :>> throttleValve : LogicalThrottleValveComponent;
+    }
+
+    // =========================================================================
+    // Functional-to-Logical Allocations (FV White Box FN-01~14 -> LCs)
+    // =========================================================================
+    allocation fn01 : Allocation
+        allocate torqueComparisonWb.derivePermissibleTorque to logicalEgasWb.ecu.l2Monitor;
+    allocation fn02 : Allocation
+        allocate torqueComparisonWb.estimateActualTorque to logicalEgasWb.ecu.l2Monitor;
+    allocation fn03 : Allocation
+        allocate torqueComparisonWb.compareTorque to logicalEgasWb.ecu.l2Monitor;
+    allocation fn04 : Allocation
+        allocate excessConfirmationWb.confirmExcessPersistence to logicalEgasWb.ecu.l2Monitor;
+    allocation fn05 : Allocation
+        allocate excessConfirmationWb.issueSafeStateRequest to logicalEgasWb.ecu.l2Monitor;
+    allocation fn06 : Allocation
+        allocate safeStateEnforcementWb.forceSafeStateDemand to logicalEgasWb.ecu.l2Reaction;
+    allocation fn07 : Allocation
+        allocate safeStateEnforcementWb.raiseDriverWarning to logicalEgasWb.ecu.l2Reaction;
+    allocation fn08 : Allocation
+        allocate pedalSensorFaultDetectionWb.comparePedalChannels
+        to logicalEgasWb.ecu.l1InputDiagnostics;
+    allocation fn09 : Allocation
+        allocate pedalSensorFaultDetectionWb.confirmPedalFault
+        to logicalEgasWb.ecu.l1InputDiagnostics;
+    allocation fn10 : Allocation
+        allocate limpHomeTorqueLimitWb.evaluateLimpHomeCondition to logicalEgasWb.ecu.l1Control;
+    allocation fn11 : Allocation
+        allocate limpHomeTorqueLimitWb.limitTorqueDemand to logicalEgasWb.ecu.l1Control;
+    allocation fn12 : Allocation
+        allocate controllerMonitoringWb.checkQnaAnswer to logicalEgasWb.ecu.l3Monitor;
+    allocation fn13 : Allocation
+        allocate controllerMonitoringWb.requestShutOff to logicalEgasWb.ecu.l3Monitor;
+    allocation fn14 : Allocation
+        allocate throttleSensorFaultDetectionWb.checkThrottleSensor to logicalEgasWb.ecu.l2Monitor;
+
+    // =========================================================================
+    // Functional-to-Logical Allocations (FV Black Box UF-01~10 -> LCs)
+    // =========================================================================
+    allocation uf01 : Allocation allocate egasUf.torqueComparison to logicalEgasWb.ecu.l2Monitor;
+    allocation uf02 : Allocation allocate egasUf.excessConfirmation to logicalEgasWb.ecu.l2Monitor;
+    allocation uf03 : Allocation
+        allocate egasUf.safeStateEnforcement to logicalEgasWb.ecu.l2Reaction;
+    allocation uf04 : Allocation
+        allocate egasUf.pedalSensorFaultDetection to logicalEgasWb.ecu.l1InputDiagnostics;
+    allocation uf05 : Allocation allocate egasUf.limpHomeTorqueLimit to logicalEgasWb.ecu.l1Control;
+    allocation uf06 : Allocation allocate egasUf.torqueArbitration to logicalEgasWb.ecu.l1Control;
+    allocation uf07 : Allocation allocate egasUf.pedalOutputResponse to logicalEgasWb.ecu.l2Output;
+    allocation uf08 : Allocation
+        allocate egasUf.controllerMonitoring to logicalEgasWb.ecu.l3Monitor;
+    allocation uf09 : Allocation allocate egasUf.qnaAnswering to logicalEgasWb.ecu.l1Control;
+    allocation uf10 : Allocation
+        allocate egasUf.throttleSensorFaultDetection to logicalEgasWb.ecu.l2Monitor;
+
+    // =========================================================================
+    // Requirement Satisfaction Traceability (100% Coverage: SYSR-01 ~ SYSR-21)
+    // =========================================================================
+    // TSRs derived from FSR-01 ~ FSR-07
+    satisfy sysrTorqueComparison by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrExcessConfirmation by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrSafeStateEnforcement by logicalEgasWb.ecu.l2Reaction;
+    satisfy sysrSafeStateEnforcement by logicalEgasWb.ecu.l2Output;
+    satisfy sysrControllerMonitoring by logicalEgasWb.ecu.l3Monitor;
+    satisfy sysrControllerMonitoring by logicalEgasWb.ecu.l2Output;
+    satisfy sysrControllerMonitoring by logicalEgasWb.ecu.l1Control;
+    satisfy sysrPedalSensorFaultDetection by logicalEgasWb.ecu.l1InputDiagnostics;
+    satisfy sysrLimpHomeTorqueLimit by logicalEgasWb.ecu.l1Control;
+    satisfy sysrThrottleSensorFaultDetection by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrExternalTorqueRequestProtection by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrExternalTorqueRequestProtection by logicalEgasWb.ecu.l2Reaction;
+    satisfy sysrActuatorErrorDetection by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrActuatorErrorDetection by logicalEgasWb.ecu.l2Reaction;
+    satisfy sysrActuatorErrorDetection by logicalEgasWb.ecu.l2Output;
+
+    // Nominal & Arbitration SYSRs (SYSR-10 ~ SYSR-15)
+    satisfy sysrBrakeOverrideTorque by logicalEgasWb.ecu.l1Control;
+    satisfy sysrArbitrationPriority by logicalEgasWb.ecu.l1Control;
+    satisfy sysrInterventionReduction by logicalEgasWb.ecu.l1Control;
+    satisfy sysrInterventionRelease by logicalEgasWb.ecu.l1Control;
+    satisfy sysrPedalOutputResponse by logicalEgasWb.ecu.l2Output;
+    satisfy sysrPedalOutputResponse by logicalEgasWb.throttleValve;
+    satisfy sysrSteadyStateTracking by logicalEgasWb.ecu.l1Control;
+
+    // Gap-Closure TSRs (SYSR-16 ~ SYSR-21)
+    satisfy sysrPedalRedundantSignals by logicalEgasWb.accelerationPedal;
+    satisfy sysrThrottleRedundantSignals by logicalEgasWb.throttleValve;
+    satisfy sysrBrakeAndCruiseSensorFaultDetection by logicalEgasWb.ecu.l1InputDiagnostics;
+    satisfy sysrBrakeAndCruiseSensorFaultDetection by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrIgnitionOffSafeEngineStop by logicalEgasWb.ecu.l2Output;
+    satisfy sysrIgnitionOffSafeEngineStop by logicalEgasWb.ecu.l3Monitor;
+    satisfy sysrPowerAndProgrammingMonitoring by logicalEgasWb.ecu.l3Monitor;
+    satisfy sysrPowerAndProgrammingMonitoring by logicalEgasWb.ecu.l2Monitor;
+    satisfy sysrSafeStateEscalation by logicalEgasWb.ecu.l2Reaction;
+    satisfy sysrSafeStateEscalation by logicalEgasWb.ecu.l2Output;
+    satisfy sysrSafeStateEscalation by logicalEgasWb.ecu.l3Monitor;
+
+    // =========================================================================
+    // Safety Architecture Analysis: Common Cause Failures & Independence (FFI)
+    // =========================================================================
+    attribute ccfSharedAccelerationInput {
+        @FailureMode {
+            mode = "Common-cause corruption on shared ecu.accelerationInput (PVS1/PVS2)";
+            effect =
+                "L1 diagnostics, L1 control, and L2 monitor act on the same corrupted pedal value";
+            propagatesTo = ("ecu.l1InputDiagnostics", "ecu.l1Control", "ecu.l2Monitor");
+            detectedBy = (
+                "ecu.l1InputDiagnostics (PVS1/PVS2 deviation only)",
+                "ecu.l2Monitor (indirectly if engine torque diverges)"
+            );
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e101", "EGAS-e168"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Pilot CCF analysis for shared PVS input; physical dual-channel wiring mitigation belongs to Technical Viewpoint (OI-07).";
+        }
+    }
+
+    attribute ccfSharedSensorInput {
+        @FailureMode {
+            mode = "Corrupted value on shared ecu.sensorInput (engine speed / air mass flow)";
+            effect = "L2 actual-torque estimate and L2 output stage use the same wrong sensor data";
+            propagatesTo = ("ecu.l2Monitor", "ecu.l2Output");
+            detectedBy = "ecu.l2Monitor (cross-plausibility with TPS1/TPS2 only)";
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = "EGAS-e101"; }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "Pilot analysis of shared engine sensor path; mitigation is open (OI-07).";
+        }
+    }
+
+    attribute ccfSharedThrottleFeedbackPath {
+        @FailureMode {
+            mode = "Fault in l2Output TPS feedback tap corrupting TPS1/TPS2 forwarded to l2Monitor";
+            effect = "L2 actuator/TPS monitoring receives altered or stale throttle feedback";
+            propagatesTo = ("ecu.l2Output", "ecu.l2Monitor");
+            detectedBy = "ecu.l2Monitor (torque comparison and air-mass plausibility)";
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e101", "EGAS-e109"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Logical tap models raw TPS signal routing; hardware-level ADC independence is deferred to Technical Viewpoint.";
+        }
+    }
+
+    attribute ccfSharedEcu {
+        @FailureMode {
+            mode = "Failure of shared ECU hardware (power supply, clock, memory)";
+            effect = "All ECU logical components fail simultaneously";
+            propagatesTo = (
+                "ecu.l1InputDiagnostics", "ecu.l1Control", "ecu.l2Monitor", "ecu.l2Reaction",
+                "ecu.l2Output", "ecu.l3Monitor"
+            );
+            detectedBy =
+                "ecu.l3Monitor (separate HW ASIC/clock required in Technical Viewpoint; EGAS-e339, EGAS-e343)";
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e101", "EGAS-e102", "EGAS-e339"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Hardware independence of L3_MM and ECU HW integrity checks are realized in Technical Viewpoint (OI-07).";
+        }
+    }
+
+    attribute indepL2FromL1 {
+        @IndependenceConstraint {
+            path = ("ecu.l2Monitor", "ecu.l2Reaction");
+            isolatedFrom = ("ecu.l1InputDiagnostics", "ecu.l1Control");
+            sharedResources = (
+                "ecu.accelerationInput", "ecu.cruiseControlInput", "ecu.brakeInput",
+                "ecu.torqueIntervention", "ECU hardware (ccfSharedEcu)"
+            );
+            ffiTargets = (
+                "ecu.l2Monitor.safeStateRequestOut to ecu.l1Control.safeStateRequestIn",
+                "ecu.l2Monitor.externalFaultOut to ecu.l1Control.externalFaultIn",
+                "ecu.l1Control.demandOut to ecu.l2Reaction.demandIn"
+            );
+            demonstrated = false;
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e101", "EGAS-e127"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "EGAS requires independent L2 monitoring and reaction; FFI and ASIL decomposition remain undemonstrated (A-03, OI-07).";
+        }
+    }
+
+    attribute indepL3FromL1L2 {
+        @IndependenceConstraint {
+            path = "ecu.l3Monitor";
+            isolatedFrom = (
+                "ecu.l1InputDiagnostics", "ecu.l1Control", "ecu.l2Monitor", "ecu.l2Reaction"
+            );
+            sharedResources = (
+                "ECU hardware (ccfSharedEcu)", "ecu.l2Output power-stage shutoff input",
+                "Q&A channel to ecu.l1Control"
+            );
+            ffiTargets = (
+                "ecu.l3Monitor.qnaPort to ecu.l1Control.qnaPartnerPort",
+                "ecu.l3Monitor.shutOffOut to ecu.l2Output.shutOffIn"
+            );
+            demonstrated = false;
+        }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e101", "EGAS-e111", "EGAS-e126", "EGAS-e127", "EGAS-e339");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Shut-off path is independent up to ecu.l2Output (OI-21); Q&A channel faults are not modeled (OI-27).";
+        }
+    }
+} // package EgasArch_Lwb_Logical
+
+##03_EgasArch_Lwb_L2Monitor.sysml##
+package EgasArch_Lwb_L2Monitor {
+    doc
+    /* SPES 2020 Logical Viewpoint - Abstraction Layer 1 (SUD: l2Monitor).
+     * Refines L2MonitorComponent into cohesive internal units covering all 6 Layer-1
+     * SUD requirements (SUD-L2-01 ~ SUD-L2-06) in EgasArch_Sysr_L2Monitor and all
+     * L2 white-box functions (FN-01 ~ FN-05, FN-14, FN-21, FN-22) in EgasArch_Fwb_Function.
+     */
+    private import Allocations::*;
+    private import ModelingMetadata::*;
+    private import EgasArch_Common_Units::TorqueQuantity;
+    private import EgasArch_Lwb_Behavior::ExcessJudgeStateMachine;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Ctx_Context::*;
+    private import EgasArch_Sysr_L2Monitor::*;
+    private import EgasArch_Fwb_Function::*;
+    private import EgasArch_Lwb_Logical::L2MonitorComponent;
+    private import EgasArch_Lwb_Logical::AsilAllocatedComponent;
+    private import EgasArch_Lwb_Logical::SafeStateRequestPort;
+    private import EgasArch_Lwb_Logical::ExternalRequestFaultPort;
+    private import EgasArch_Lwb_Logical::ThrottleFaultPort;
+    private import EgasArch_Lwb_Logical::InjectionCutOffPort;
+    private import EgasArch_Lwb_Logical::ThrottleFeedbackTapPort;
+    private import EgasArch_Lwb_Logical::ThrottleCommandTapPort;
+    private import EgasArch_Lwb_Logical::logicalEgasWb;
+    private import EgasArch_Lwb_Logical::sm02_TorqueMonitoringSafeState;
+    private import EgasArch_Lwb_Logical::sm03_ThrottleActuatorIcoEscalation;
+    private import EgasArch_Lwb_Logical::sm04_ExternalAndInputProtection;
+
+    // Internal value channel between L2 torque calculation units.
+    port def TorqueValuePort {
+        out attribute torque : TorqueQuantity;
+    }
+
+    part def L2MonitorUnitComponent :> AsilAllocatedComponent {
+        doc
+        /* Layer-1 LC unit inside the l2Monitor SUD. Inherits ASIL B without
+         * decomposition; intra-SUD FFI, FIT, and DC are not modeled.
+         */
+        @AbstractionLayer { layer = 1; }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e121", "EGAS-e122", "EGAS-e123", "EGAS-e204", "EGAS-e205");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::reviewed;
+            rationale =
+                "Layer-1 decomposition of L2MonitorComponent inheriting ASIL B (aligned with A-18 and SUD-L2-01~06).";
+        }
+    }
+
+    part def <'SUD-L2'> L2MonitorSudComponent :> L2MonitorComponent {
+        doc
+        /* SUD l2Monitor (Abstraction Layer 1):
+         * Adopts the black-box interface of L2MonitorComponent and delegates all
+         * boundary ports to 6 specialized monitoring units realizing SUD-L2-01~06
+         * and FN-01~05, FN-14, FN-21, FN-22.
+         */
+        @AbstractionLayer { layer = 1; }
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e108", "EGAS-e109", "EGAS-e110", "EGAS-e121", "EGAS-e123", "EGAS-e127");
+        }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "SPES 3.4.1 abstraction step refined to cover all 6 SUD-L2 requirements (SUD-L2-01~06).";
+        }
+
+        // 1. Torque Monitoring Units (SUD-L2-01, SUD-L2-02; FN-01 ~ FN-05)
+        part permissibleTorqueUnit : L2MonitorUnitComponent {
+            doc
+            /* Calculates permissible engine torque from raw pedal, cruise, brake, and
+             * validated external torque requests (FN-01, EGAS Fig 5).
+             */
+            port accelerationInput : AccelerationInputPort;
+            port cruiseControlInput : CruiseControlPort;
+            port brakeInput : BrakeInputPort;
+            port torqueIntervention : TorqueInterventionPort;
+            port permissibleOut : TorqueValuePort;
+        }
+
+        part actualTorqueUnit : L2MonitorUnitComponent {
+            doc
+            /* Estimates actual engine torque from raw engine sensor data (FN-02). */
+            port sensorInput : SensorInputPort;
+            port actualOut : TorqueValuePort;
+        }
+
+        part excessJudgeUnit : L2MonitorUnitComponent {
+            doc
+            /* Compares actual vs. permissible torque (FN-03), debounces/confirms
+             * persistent excess (FN-04, sudConfirmationTime), and issues safe-state
+             * request (FN-05).
+             */
+            port permissibleIn : ~TorqueValuePort;
+            port actualIn : ~TorqueValuePort;
+            port torqueMonitor : TorqueMonitorPort;
+            port excessSafeStateOut : SafeStateRequestPort;
+            exhibit state excessJudgeBehavior : ExcessJudgeStateMachine;
+        }
+
+        // 2. External Torque Request Protection Unit (SUD-L2-05; FN-21)
+        part externalRequestGuardUnit : L2MonitorUnitComponent {
+            doc
+            /* Validates transmission path (checksum) and actuality (alive counter) of
+             * external ECU torque-increasing and cruise requests and flags faults for
+             * inhibition (UF-11 / FN-21).
+             */
+            port torqueIntervention : TorqueInterventionPort;
+            port cruiseControlInput : CruiseControlPort;
+            port externalFaultOut : ExternalRequestFaultPort;
+            port extSafeStateOut : SafeStateRequestPort;
+        }
+
+        // 3. Throttle Sensor & Actuator Diagnostics Unit (SUD-L2-04, SUD-L2-06; FN-14, FN-22)
+        part throttleActuatorDiagUnit : L2MonitorUnitComponent {
+            doc
+            /* Performs TPS1/TPS2 cross-channel and engine-load plausibility checks
+             * (FN-14, SUD-L2-04) and compares commanded vs. actual throttle actuation
+             * to detect actuator errors and trigger ICO (FN-22, SUD-L2-06).
+             */
+            port sensorInput : SensorInputPort;
+            port tpsFeedbackIn : ~ThrottleFeedbackTapPort;
+            port throttleCmdIn : ~ThrottleCommandTapPort;
+            port throttleFaultOut : ThrottleFaultPort;
+            port icoRequestOut : InjectionCutOffPort;
+            port tpsSafeStateOut : SafeStateRequestPort;
+        }
+
+        // 4. L2 Safe-State Reaction Coordinator Unit (SUD-L2-03)
+        part safeStateCoordinatorUnit : L2MonitorUnitComponent {
+            doc
+            /* Consolidates confirmed L2 fault triggers from torque excess, external
+             * request protection, and TPS/actuator diagnostics into the unified L2
+             * safeStateRequestOut channel independent of L1 control (SUD-L2-03).
+             */
+            port excessReqIn : ~SafeStateRequestPort;
+            port extReqIn : ~SafeStateRequestPort;
+            port tpsReqIn : ~SafeStateRequestPort;
+            port safeStateRequestOut : SafeStateRequestPort;
+        }
+
+        // Boundary Port Delegations (Parent L2MonitorComponent -> Child Units)
+        bind accelerationInput = permissibleTorqueUnit.accelerationInput;
+        bind cruiseControlInput = permissibleTorqueUnit.cruiseControlInput;
+        bind cruiseControlInput = externalRequestGuardUnit.cruiseControlInput;
+        bind brakeInput = permissibleTorqueUnit.brakeInput;
+        bind torqueIntervention = permissibleTorqueUnit.torqueIntervention;
+        bind torqueIntervention = externalRequestGuardUnit.torqueIntervention;
+        bind sensorInput = actualTorqueUnit.sensorInput;
+        bind sensorInput = throttleActuatorDiagUnit.sensorInput;
+        bind tpsFeedbackIn = throttleActuatorDiagUnit.tpsFeedbackIn;
+        bind throttleCmdIn = throttleActuatorDiagUnit.throttleCmdIn;
+
+        bind torqueMonitor = excessJudgeUnit.torqueMonitor;
+        bind externalFaultOut = externalRequestGuardUnit.externalFaultOut;
+        bind throttleFaultOut = throttleActuatorDiagUnit.throttleFaultOut;
+        bind icoRequestOut = throttleActuatorDiagUnit.icoRequestOut;
+        bind safeStateRequestOut = safeStateCoordinatorUnit.safeStateRequestOut;
+
+        // Internal Unit Interconnections
+        connect permissibleTorqueUnit.permissibleOut to excessJudgeUnit.permissibleIn;
+        connect actualTorqueUnit.actualOut to excessJudgeUnit.actualIn;
+        connect excessJudgeUnit.excessSafeStateOut to safeStateCoordinatorUnit.excessReqIn;
+        connect externalRequestGuardUnit.extSafeStateOut to safeStateCoordinatorUnit.extReqIn;
+        connect throttleActuatorDiagUnit.tpsSafeStateOut to safeStateCoordinatorUnit.tpsReqIn;
+    }
+
+    // Layer-1 SUD instance refining logicalEgasWb.ecu.l2Monitor one abstraction layer down.
+    part l2MonitorSud : L2MonitorSudComponent;
+
+    // =========================================================================
+    // Layer-1 Function Allocations (FN-01~05, FN-14, FN-21, FN-22 -> SUD Units)
+    // =========================================================================
+    allocation sudFn01 : Allocation
+        allocate egasUfWb.torqueComparison.derivePermissibleTorque
+        to l2MonitorSud.permissibleTorqueUnit;
+    allocation sudFn02 : Allocation
+        allocate egasUfWb.torqueComparison.estimateActualTorque to l2MonitorSud.actualTorqueUnit;
+    allocation sudFn03 : Allocation
+        allocate egasUfWb.torqueComparison.compareTorque to l2MonitorSud.excessJudgeUnit;
+    allocation sudFn04 : Allocation
+        allocate egasUfWb.excessConfirmation.confirmExcessPersistence
+        to l2MonitorSud.excessJudgeUnit;
+    allocation sudFn05 : Allocation
+        allocate egasUfWb.excessConfirmation.issueSafeStateRequest to l2MonitorSud.excessJudgeUnit;
+    allocation sudFn14 : Allocation
+        allocate egasUfWb.throttleSensorFaultDetection.checkThrottleSensor
+        to l2MonitorSud.throttleActuatorDiagUnit;
+    allocation sudFn21 : Allocation
+        allocate egasUfWb.externalTorqueRequestProtection.validateExternalTorqueRequest
+        to l2MonitorSud.externalRequestGuardUnit;
+    allocation sudFn22 : Allocation
+        allocate egasUfWb.actuatorErrorDetection.detectThrottleAndFuelActuatorError
+        to l2MonitorSud.throttleActuatorDiagUnit;
+
+    // =========================================================================
+    // Layer-1 Requirement Satisfaction (Subject-Type-Safe) & Unit Traceability
+    // SUD-L2-01 ~ SUD-L2-06 have `subject : EngineControlUnit` in 04_2_EgasArch_Sysr_L2Monitor,
+    // so `satisfy` binds to logicalEgasWb.ecu while `#refinement dependency` traces each
+    // SUD unit to its specific SUD-L2 requirement.
+    // =========================================================================
+    satisfy sudTorqueComparison by logicalEgasWb.ecu;
+    satisfy sudExcessConfirmation by logicalEgasWb.ecu;
+    satisfy sudSafeStateEnforcement by logicalEgasWb.ecu;
+    satisfy sudThrottleSensorFaultDetection by logicalEgasWb.ecu;
+    satisfy sudExternalTorqueRequestProtection by logicalEgasWb.ecu;
+    satisfy sudActuatorErrorDetection by logicalEgasWb.ecu;
+
+    #refinement dependency sudTorqueUnitsRefineSud01
+        from
+            l2MonitorSud::permissibleTorqueUnit,
+            l2MonitorSud::actualTorqueUnit,
+            l2MonitorSud::excessJudgeUnit
+        to sudTorqueComparison;
+
+    #refinement dependency sudExcessJudgeRefinesSud02
+        from l2MonitorSud::excessJudgeUnit
+        to sudExcessConfirmation;
+
+    #refinement dependency sudCoordinatorRefinesSud03
+        from l2MonitorSud::safeStateCoordinatorUnit
+        to sudSafeStateEnforcement;
+
+    #refinement dependency sudThrottleDiagRefinesSud04And06
+        from l2MonitorSud::throttleActuatorDiagUnit
+        to sudThrottleSensorFaultDetection, sudActuatorErrorDetection;
+
+    #refinement dependency sudExternalGuardRefinesSud05
+        from l2MonitorSud::externalRequestGuardUnit
+        to sudExternalTorqueRequestProtection;
+
+    // =========================================================================
+    // Layer-1 Safety Mechanism Refinement (SUD Units -> Layer-0 SM-02 / SM-03 / SM-04)
+    // =========================================================================
+    #refinement dependency sudUnitsRefineSm02
+        from
+            l2MonitorSud::permissibleTorqueUnit,
+            l2MonitorSud::actualTorqueUnit,
+            l2MonitorSud::excessJudgeUnit,
+            l2MonitorSud::safeStateCoordinatorUnit
+        to sm02_TorqueMonitoringSafeState;
+
+    #refinement dependency sudUnitsRefineSm03
+        from l2MonitorSud::throttleActuatorDiagUnit, l2MonitorSud::safeStateCoordinatorUnit
+        to sm03_ThrottleActuatorIcoEscalation;
+
+    #refinement dependency sudUnitsRefineSm04
+        from l2MonitorSud::externalRequestGuardUnit, l2MonitorSud::safeStateCoordinatorUnit
+        to sm04_ExternalAndInputProtection;
+} // package EgasArch_Lwb_L2Monitor
+
+##04_EgasArch_LwB_Logical_Behavior.sysml##
+package EgasArch_Lwb_Behavior {
+    doc
+    /* SPES 2020 Logical Viewpoint - Leaf Component State Machines (Section 6.6 Step 4).
+     * Separates stateful total-behavior definitions for key leaf logical components
+     * (LC-04 L2Reaction, LC-05 L2Output, LC-06 L3Monitor, and Layer-1 SUD excessJudgeUnit)
+     * into a dedicated package imported by EgasArch_Lwb_Logical and EgasArch_Lwb_L2Monitor.
+     */
+    private import ScalarValues::Integer;
+    private import EgasArch_Common_Signals::SafeStateRequest;
+    private import EgasArch_Common_Signals::ThrottleFaultStatus;
+    private import EgasArch_Common_Signals::InjectionCutOffRequest;
+    private import EgasArch_Common_Signals::ShutOffRequest;
+    private import EgasArch_Common_Signals::QnaAnswer;
+    private import EgasArch_Common_Signals::TorqueExcessFlag;
+    private import EgasArch_Common_Catalog_SafetyTargets::l3WrongAnswerThreshold;
+    private import EgasArch_Common_Catalog_SafetyTargets::sudConfirmationTime;
+    private import EgasArch_Beh_Behavior::IgnitionOnEvent;
+    private import EgasArch_Beh_Behavior::IgnitionOffEvent;
+    private import EgasArch_Beh_Behavior::ControllerFaultEvent;
+
+    state def <'SM-LC04'> L2ReactionStateMachine {
+        doc
+        /* Escalation state machine of L2ReactionComponent (SYSR-03, SYSR-21):
+         * normalPassThrough -> stage1TorqueLimited -> stage2FuelCutOff (ICO).
+         */
+        entry;
+        then normalPassThrough;
+
+        state normalPassThrough;
+        state stage1TorqueLimited;
+        state stage2FuelCutOff;
+
+        transition enterStage1OnSafeReq
+            first normalPassThrough
+            accept req : SafeStateRequest
+            if req.requested then stage1TorqueLimited;
+
+        transition enterStage1OnThrottleFault
+            first normalPassThrough
+            accept tf : ThrottleFaultStatus
+            if tf.faultConfirmed then stage1TorqueLimited;
+
+        transition enterStage2Directly
+            first normalPassThrough
+            accept ico : InjectionCutOffRequest
+            if ico.icoRequested then stage2FuelCutOff;
+
+        transition escalateStage1ToStage2
+            first stage1TorqueLimited
+            accept ico : InjectionCutOffRequest
+            if ico.icoRequested then stage2FuelCutOff;
+
+        transition resetReactionOnNextCycle
+            first stage2FuelCutOff accept ev : IgnitionOnEvent then normalPassThrough;
+    }
+
+    state def <'SM-LC05'> L2OutputStateMachine {
+        doc
+        /* Output-stage actuation and latched shut-off state machine of L2OutputComponent
+         * (SYSR-04, SYSR-19, SYSR-21; OI-24 latch release only on next driving cycle).
+         */
+        entry;
+        then activeOutput;
+
+        state activeOutput;
+        state injectionCutOff;
+        state latchedShutOff;
+        state ignitionOffStopped;
+
+        transition enterIcoFromActive
+            first activeOutput
+            accept ico : InjectionCutOffRequest
+            if ico.icoRequested then injectionCutOff;
+
+        transition latchShutOffFromActive
+            first activeOutput accept so : ShutOffRequest if so.requested then latchedShutOff;
+
+        transition escalateIcoToShutOff
+            first injectionCutOff accept so : ShutOffRequest if so.requested then latchedShutOff;
+
+        transition stopOnIgnitionOff
+            first activeOutput accept ev : IgnitionOffEvent then ignitionOffStopped;
+
+        transition releaseLatchOnNextCycle
+            first latchedShutOff accept ev : IgnitionOnEvent then activeOutput;
+
+        transition restartFromIgnitionOff
+            first ignitionOffStopped accept ev : IgnitionOnEvent then activeOutput;
+    }
+
+    state def <'SM-LC06'> L3MonitorStateMachine {
+        doc
+        /* Independent L3 controller monitoring state machine (SYSR-04, SYSR-20):
+         * tracks Q&A wrong answers against l3WrongAnswerThreshold and latches shut-off
+         * on threshold violation or controller power/programming integrity fault.
+         */
+        attribute wrongAnswerCount : Integer = 0;
+
+        entry;
+        then monitoringNominal;
+
+        state monitoringNominal;
+        state faultCounting;
+        state shutOffLatched;
+
+        transition detectWrongAnswer
+            first monitoringNominal
+            accept ans : QnaAnswer
+            if wrongAnswerCount + 1 < l3WrongAnswerThreshold then faultCounting;
+
+        transition triggerShutOffOnThreshold
+            first faultCounting
+            accept ans : QnaAnswer
+            if wrongAnswerCount + 1 >= l3WrongAnswerThreshold then shutOffLatched;
+
+        transition triggerShutOffOnControllerFault
+            first monitoringNominal accept ev : ControllerFaultEvent then shutOffLatched;
+
+        transition escalateCountingOnControllerFault
+            first faultCounting accept ev : ControllerFaultEvent then shutOffLatched;
+
+        transition resetL3OnNextCycle
+            first shutOffLatched accept ev : IgnitionOnEvent then monitoringNominal;
+    }
+
+    state def <'SM-SUD02'> ExcessJudgeStateMachine {
+        doc
+        /* Debounce confirmation state machine for excessJudgeUnit (SUD-L2-02, FN-04):
+         * confirms torque excess only when it persists for sudConfirmationTime (100 ms).
+         */
+        entry;
+        then normalMonitoring;
+
+        state normalMonitoring;
+        state excessPending;
+        state excessConfirmed;
+
+        transition detectInitialExcess
+            first normalMonitoring
+            accept flag : TorqueExcessFlag
+            if flag.excessDetected then excessPending;
+
+        transition clearTransientExcess
+            first excessPending
+            accept flag : TorqueExcessFlag
+            if not flag.excessDetected then normalMonitoring;
+
+        transition confirmPersistentExcess
+            first excessPending accept after sudConfirmationTime then excessConfirmed;
+
+        transition resetExcessJudgeOnNextCycle
+            first excessConfirmed accept ev : IgnitionOnEvent then normalMonitoring;
+    }
+} // package EgasArch_Lwb_Behavior
+

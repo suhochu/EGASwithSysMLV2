@@ -84,7 +84,7 @@ package EgasArch_Sysr_L2Monitor {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @AbstractionLayer { layer = 1; }
@@ -122,7 +122,7 @@ package EgasArch_Sysr_L2Monitor {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @AbstractionLayer { layer = 1; }
@@ -159,7 +159,7 @@ package EgasArch_Sysr_L2Monitor {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @AbstractionLayer { layer = 1; }
@@ -199,7 +199,7 @@ package EgasArch_Sysr_L2Monitor {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @AbstractionLayer { layer = 1; }
@@ -241,7 +241,7 @@ package EgasArch_Sysr_L2Monitor {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @AbstractionLayer { layer = 1; }
