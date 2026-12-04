@@ -13,6 +13,7 @@ package EgasArch_Lwb_Logical {
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Common_Enums::*;
     private import EgasArch_Common_Metadata::*;
+    private import ScalarValues::Boolean;
     private import ScalarValues::String;
     private import EgasArch_Common_Units::DurationQuantity;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Asil;
@@ -23,6 +24,7 @@ package EgasArch_Lwb_Logical {
     private import EgasArch_Common_Catalog_SafetyTargets::l3Frti;
     private import EgasArch_Lwb_Behavior::*;
     private import EgasArch_Ctx_Context::*;
+    private import EgasArch_Shr_Fsr::*;
     private import EgasArch_Sysr_Requirement::*;
     private import EgasArch_Fbb_Function::*;
     private import EgasArch_Fwb_Function::*;
@@ -761,9 +763,76 @@ package EgasArch_Lwb_Logical {
     }
 
     // =========================================================================
-    // Safety Architecture Analysis: Common Cause Failures & Independence (FFI)
+    // Safety Mechanism -> Requirement Traceability (#refinement dependency)
+    // Closes the ontology chain: SG-01 -> FSR -> SYSR -> SM-01~05 -> LC -> HW
     // =========================================================================
-    attribute ccfSharedAccelerationInput {
+    #refinement dependency sm01RefinesReqs
+        from sm01_PedalPlausibilityLimpHome
+        to
+            fsr01_PedalSensorPlausibility,
+            sysrPedalSensorFaultDetection,
+            sysrLimpHomeTorqueLimit,
+            sysrPedalRedundantSignals;
+
+    #refinement dependency sm02RefinesReqs
+        from sm02_TorqueMonitoringSafeState
+        to
+            fsr06_TorqueExcessSafeState,
+            sysrTorqueComparison,
+            sysrExcessConfirmation,
+            sysrSafeStateEnforcement;
+
+    #refinement dependency sm03RefinesReqs
+        from sm03_ThrottleActuatorIcoEscalation
+        to
+            fsr02_ThrottleSensorPlausibility,
+            fsr05_ActuatorErrorDetection,
+            sysrThrottleSensorFaultDetection,
+            sysrActuatorErrorDetection,
+            sysrThrottleRedundantSignals,
+            sysrSafeStateEscalation;
+
+    #refinement dependency sm04RefinesReqs
+        from sm04_ExternalAndInputProtection
+        to
+            fsr03_SensorSystemFaultDetection,
+            fsr04_ExternalTorqueRequestProtection,
+            sysrExternalTorqueRequestProtection,
+            sysrBrakeAndCruiseSensorFaultDetection;
+
+    #refinement dependency sm05RefinesReqs
+        from sm05_L3ControllerMonitoringShutOff
+        to
+            fsr07_FunctionControllerMonitoring,
+            sysrControllerMonitoring,
+            sysrIgnitionOffSafeEngineStop,
+            sysrPowerAndProgrammingMonitoring;
+
+    // =========================================================================
+    // Safety Architecture Analysis: Common Cause Failures & Independence (FFI)
+    // Modeled as `occurrence` with strongly-typed `ref part` / `ref` channels so
+    // SysML v2 Reasoners can semantically verify CCF/FFI against TV deployments.
+    // =========================================================================
+    occurrence def CommonCauseFailure {
+        ref part affectedComponents : AsilAllocatedComponent [1..*];
+        ref part detectedByComponents : AsilAllocatedComponent [0..*];
+    }
+
+    occurrence def IndependenceRequirement {
+        ref part protectedPath : AsilAllocatedComponent [1..*];
+        ref part isolatedFrom : AsilAllocatedComponent [1..*];
+        ref ffiChannels : Connection [0..*];
+        attribute demonstrated : Boolean default false;
+    }
+
+    occurrence ccfSharedAccelerationInput : CommonCauseFailure {
+        ref part :>> affectedComponents = (
+            logicalEgasWb.ecu.l1InputDiagnostics, logicalEgasWb.ecu.l1Control,
+            logicalEgasWb.ecu.l2Monitor
+        );
+        ref part :>> detectedByComponents = (
+            logicalEgasWb.ecu.l1InputDiagnostics, logicalEgasWb.ecu.l2Monitor
+        );
         @FailureMode {
             mode = "Common-cause corruption on shared ecu.accelerationInput (PVS1/PVS2)";
             effect =
@@ -782,7 +851,9 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    attribute ccfSharedSensorInput {
+    occurrence ccfSharedSensorInput : CommonCauseFailure {
+        ref part :>> affectedComponents = (logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l2Output);
+        ref part :>> detectedByComponents = logicalEgasWb.ecu.l2Monitor;
         @FailureMode {
             mode = "Corrupted value on shared ecu.sensorInput (engine speed / air mass flow)";
             effect = "L2 actual-torque estimate and L2 output stage use the same wrong sensor data";
@@ -796,7 +867,9 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    attribute ccfSharedThrottleFeedbackPath {
+    occurrence ccfSharedThrottleFeedbackPath : CommonCauseFailure {
+        ref part :>> affectedComponents = (logicalEgasWb.ecu.l2Output, logicalEgasWb.ecu.l2Monitor);
+        ref part :>> detectedByComponents = logicalEgasWb.ecu.l2Monitor;
         @FailureMode {
             mode =
                 "Fault in l2Output TPS feedback/command tap corrupting signals forwarded to l2Monitor";
@@ -813,7 +886,13 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    attribute ccfSharedEcu {
+    occurrence ccfSharedEcu : CommonCauseFailure {
+        ref part :>> affectedComponents = (
+            logicalEgasWb.ecu.l1InputDiagnostics, logicalEgasWb.ecu.l1Control,
+            logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l2Reaction, logicalEgasWb.ecu.l2Output,
+            logicalEgasWb.ecu.l3Monitor
+        );
+        ref part :>> detectedByComponents = logicalEgasWb.ecu.l3Monitor;
         @FailureMode {
             mode = "Failure of shared ECU hardware (power supply, clock, memory)";
             effect = "All ECU logical components fail simultaneously";
@@ -832,7 +911,16 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    attribute indepL2FromL1 {
+    occurrence indepL2FromL1 : IndependenceRequirement {
+        ref part :>> protectedPath = (logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l2Reaction);
+        ref part :>> isolatedFrom = (
+            logicalEgasWb.ecu.l1InputDiagnostics, logicalEgasWb.ecu.l1Control
+        );
+        ref :>> ffiChannels = (
+            logicalEgasWb.ecu.l1DiagSafeReqToReactChannel, logicalEgasWb.ecu.l2SafeReqToCtrlChannel,
+            logicalEgasWb.ecu.externalFaultChannel, logicalEgasWb.ecu.l1DemandToReactChannel
+        );
+        :>> demonstrated = false;
         @IndependenceConstraint {
             path = ("ecu.l2Monitor", "ecu.l2Reaction");
             isolatedFrom = ("ecu.l1InputDiagnostics", "ecu.l1Control");
@@ -856,7 +944,14 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    attribute indepL3FromL1L2 {
+    occurrence indepL3FromL1L2 : IndependenceRequirement {
+        ref part :>> protectedPath = logicalEgasWb.ecu.l3Monitor;
+        ref part :>> isolatedFrom = (
+            logicalEgasWb.ecu.l1InputDiagnostics, logicalEgasWb.ecu.l1Control,
+            logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l2Reaction
+        );
+        ref :>> ffiChannels = (logicalEgasWb.ecu.l3QnaChannel, logicalEgasWb.ecu.l3ShutOffChannel);
+        :>> demonstrated = false;
         @IndependenceConstraint {
             path = "ecu.l3Monitor";
             isolatedFrom = (

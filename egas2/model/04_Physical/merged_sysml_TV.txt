@@ -1,0 +1,694 @@
+##01_egasarch_Tv_hardware.sysml##
+package EgasArch_Tv_Hardware {
+    doc
+    /* SPES 2020 Technical Viewpoint - Hardware Topology & Communication Resources
+     * (Section 7.2.1, 7.2.3, 7.2.4, 7.2.5).
+     * Uses strongly-typed domain enums (PowerDomainKind, ClockDomainKind) on
+     * ComputingResource and typed `connection def` connectors for physical
+     * CommunicationResources, keeping the model concise, Reasoner-ready, and
+     * directly mappable to System Composer / Simulink connectors.
+     */
+    private import ScalarValues::*;
+    private import SI::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+
+    // =========================================================================
+    // 1. Strongly-Typed Hardware Domain Enums & Base Resources
+    // =========================================================================
+    enum def PowerDomainKind {
+        enum vddMcu;
+        enum vddL3Independent;
+        enum vddPowerStage;
+    }
+
+    enum def ClockDomainKind {
+        enum clkMcu;
+        enum clkL3Independent;
+    }
+
+    part def ComputingResource {
+        doc
+        /* Abstract physical execution node with strongly-typed power/clock domains
+         * for Reasoner-based CCF/FFI independence checks.
+         */
+        attribute powerDomain : PowerDomainKind;
+        attribute clockDomain : ClockDomainKind;
+        attribute asilCapability : AsilLevel;
+    }
+
+    // Physical Hardware Interface Ports
+    port def PhysicalBusPort;
+    port def AnalogLinePort;
+    port def PowerDrivePort;
+    port def DiscreteShutOffPort;
+
+    // =========================================================================
+    // 2. Physical Communication Resources as Typed `connection def` (SPES 7.2.4/7.2.5)
+    // =========================================================================
+    abstract connection def CommunicationResource {
+        doc
+        /* Abstract physical bus or hardwired channel carrying encapsulated frames or
+         * analog/discrete signals (mapped to Simulink Transport Delay).
+         */
+        attribute transportDelay : DurationQuantity;
+        attribute hasEndToEndProtection : Boolean;
+    }
+
+    connection def <'BUS-CAN'> CanBusChannel :> CommunicationResource {
+        doc
+        /* Vehicle CAN bus carrying external ECU TorqueInterventionRequest frames
+         * encapsulated with CRC checksum and aliveCounter (SM-04, SYSR-08).
+         */
+        :>> transportDelay = 2 [milli * s];
+        :>> hasEndToEndProtection = true;
+        attribute frameCycleTime : DurationQuantity = 10 [milli * s];
+        end externalEnd : PhysicalBusPort;
+        end ecuEnd : PhysicalBusPort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "10 ms CAN cycle and 2 ms transport delay are pilot simulation parameters for SM-04.";
+        }
+    }
+
+    connection def <'BUS-SPI'> SpiQnaChannel :> CommunicationResource {
+        doc
+        /* Dedicated SPI link between FunctionControllerMcu (L3_SW) and
+         * MonitoringModuleAsic (L3_MM) carrying QnaQuestion / QnaAnswer frames (SM-05).
+         */
+        :>> transportDelay = 1 [milli * s];
+        :>> hasEndToEndProtection = false;
+        end mcuEnd : PhysicalBusPort;
+        end asicEnd : PhysicalBusPort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "1 ms SPI Q&A transfer latency is a pilot simulation parameter for SM-05.";
+        }
+    }
+
+    connection def <'BUS-ADC'> AnalogSensorChannel :> CommunicationResource {
+        doc
+        /* Dual-channel analog wiring + ADC conversion path for PVS1/2 and TPS1/2
+         * (SM-01, SM-03).
+         */
+        :>> transportDelay = 1 [milli * s];
+        :>> hasEndToEndProtection = false;
+        end sensorEnd : AnalogLinePort;
+        end mcuEnd : AnalogLinePort;
+
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "1 ms ADC acquisition/filtering delay is a pilot simulation parameter.";
+        }
+    }
+
+    connection def <'BUS-SO'> HardwiredShutOffLine :> CommunicationResource {
+        doc
+        /* Dedicated discrete hardware shut-off line to PowerOutputStageHw (L2 ICO
+         * or L3 independent shut-off bypassing FunctionControllerMcu; SM-03, SM-05).
+         */
+        :>> transportDelay = 1 [milli * s];
+        :>> hasEndToEndProtection = false;
+        end sourceEnd : DiscreteShutOffPort;
+        end targetEnd : DiscreteShutOffPort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e127"); }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Direct independent shut-off path bypassing the function controller is mandated by EGAS.";
+        }
+    }
+
+    connection def <'BUS-DRV'> PowerDriveChannel :> CommunicationResource {
+        doc
+        /* Electrical power/PWM drive channel between MCU, PowerOutputStageHw, and
+         * ThrottleActuatorHw / fuel injectors.
+         */
+        :>> transportDelay = 1 [milli * s];
+        :>> hasEndToEndProtection = false;
+        end driverEnd : PowerDrivePort;
+        end loadEnd : PowerDrivePort;
+
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "1 ms electrical drive propagation delay is a pilot simulation parameter.";
+        }
+    }
+
+    // =========================================================================
+    // 3. Computing, Power-Stage, Sensor & Actuator Hardware Nodes
+    // =========================================================================
+    part def <'HW-MCU'> FunctionControllerMcu :> ComputingResource {
+        doc
+        /* Main ECU microcontroller executing L1 control/diagnostics and L2 functional
+         * monitoring/reaction tasks. Relies on MPU spatial partitioning for L1/L2 FFI
+         * and dual ADC channels for independent sensor acquisition (EGAS-e101, e127).
+         */
+        :>> powerDomain = PowerDomainKind::vddMcu;
+        :>> clockDomain = ClockDomainKind::clkMcu;
+        :>> asilCapability = AsilLevel::B;
+        attribute hasMpuProtection : Boolean = true;
+        attribute hasDualAdcChannels : Boolean = true;
+
+        port pvsAnalogIn : AnalogLinePort;
+        port tpsAnalogIn : AnalogLinePort;
+        port engineSensorIn : AnalogLinePort;
+        port canInterface : PhysicalBusPort;
+        port spiQnaPort : PhysicalBusPort;
+        port powerStageCtrlOut : PowerDrivePort;
+        port l2IcoOut : DiscreteShutOffPort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e76", "EGAS-e101", "EGAS-e127"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "Representative ASIL B MCU with MPU and dual ADC for EGAS L1/L2 software.";
+        }
+    }
+
+    part def <'HW-L3'> MonitoringModuleAsic :> ComputingResource {
+        doc
+        /* Physically independent Level 3 monitoring module (L3_MM watchdog/Q&A ASIC)
+         * with dedicated power/clock domains and a direct hardwired shut-off line to
+         * the power output stage, mitigating ccfSharedEcu (EGAS SReq-07, e339, e343).
+         */
+        :>> powerDomain = PowerDomainKind::vddL3Independent;
+        :>> clockDomain = ClockDomainKind::clkL3Independent;
+        :>> asilCapability = AsilLevel::B;
+        attribute monitorsMcuPowerAndReset : Boolean = true;
+
+        port spiQnaPort : PhysicalBusPort;
+        port hardwiredShutOffOut : DiscreteShutOffPort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e343"); }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Physically independent monitoring module with separate clock/shut-off path is mandated by EGAS.";
+        }
+    }
+
+    part def <'HW-PWR'> PowerOutputStageHw {
+        doc
+        /* Actuator power output stage (throttle H-Bridge driver + fuel injector cut-off
+         * switch). Implements a hardware AND-gate so either L2 ICO or L3 hardwired
+         * shut-off unconditionally de-energizes throttle and cuts fuel (SM-03, SM-05).
+         */
+        attribute powerDomain : PowerDomainKind = PowerDomainKind::vddPowerStage;
+        attribute asilCapability : AsilLevel = AsilLevel::B;
+        attribute hasIndependentHardwareShutOff : Boolean = true;
+        attribute shutOffSwitchingTime : DurationQuantity = 5 [milli * s];
+
+        port mcuCtrlIn : PowerDrivePort;
+        port l2IcoIn : DiscreteShutOffPort;
+        port l3ShutOffIn : DiscreteShutOffPort;
+        port throttleDriveOut : PowerDrivePort;
+        port fuelInjectorOut : PowerDrivePort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e127", "EGAS-e403", "EGAS-e489"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "5 ms hardware power-stage switching time is a pilot simulation parameter.";
+        }
+    }
+
+    part def <'HW-PED'> PedalSensorAssemblyHw {
+        doc
+        /* Dual-channel accelerator pedal sensor hardware (PVS1/PVS2) with electrically
+         * separated analog channels (SM-01, SYSR-16).
+         */
+        attribute asilCapability : AsilLevel = AsilLevel::B;
+        attribute channelCount : Integer = 2;
+
+        port pvsAnalogOut : AnalogLinePort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e75", "EGAS-e95", "EGAS-e168"); }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale = "Dual-channel PVS assembly is mandated by EGAS SReq-01.";
+        }
+    }
+
+    part def <'HW-THR'> ThrottleActuatorHw {
+        doc
+        /* Electronic throttle body hardware: DC motor actuator with mechanical return
+         * spring (default limp-home position when de-energized) and dual TPS1/TPS2
+         * sensors (SM-03, SYSR-17).
+         */
+        attribute asilCapability : AsilLevel = AsilLevel::B;
+        attribute channelCount : Integer = 2;
+        attribute defaultMechanicalSpringReturn : Boolean = true;
+
+        port throttleDriveIn : PowerDrivePort;
+        port tpsAnalogOut : AnalogLinePort;
+
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e77", "EGAS-e96", "EGAS-e154"); }
+        @ValueStatus {
+            status = ValueStatusKind::'standard';
+            rationale =
+                "Dual-channel TPS and mechanical default spring return are mandated by EGAS SReq-02.";
+        }
+    }
+
+    // =========================================================================
+    // 4. Integrated Technical Hardware Platform Topology
+    // =========================================================================
+    part def <'TV-PLAT'> TechnicalEgasPlatform {
+        doc
+        /* Integrated physical hardware topology of the EGAS technical platform,
+         * linking 5 hardware nodes directly via 8 typed CommunicationResource
+         * connections (no redundant intermediate bus parts).
+         */
+        port vehicleCanIn : PhysicalBusPort;
+
+        part pedalHw : PedalSensorAssemblyHw;
+        part mcu : FunctionControllerMcu;
+        part l3Asic : MonitoringModuleAsic;
+        part powerStage : PowerOutputStageHw;
+        part throttleHw : ThrottleActuatorHw;
+
+        // Typed Physical Communication Connections (referenced by 03_EgasArch_Tv_Deployment)
+        connection pvsAnalogBus : AnalogSensorChannel
+            connect pedalHw.pvsAnalogOut to mcu.pvsAnalogIn;
+        connection tpsAnalogBus : AnalogSensorChannel
+            connect throttleHw.tpsAnalogOut to mcu.tpsAnalogIn;
+        connection vehicleCanBus : CanBusChannel connect vehicleCanIn to mcu.canInterface;
+        connection spiQnaBus : SpiQnaChannel connect mcu.spiQnaPort to l3Asic.spiQnaPort;
+        connection mcuToPowerStageCtrl : PowerDriveChannel
+            connect mcu.powerStageCtrlOut to powerStage.mcuCtrlIn;
+        connection l2IcoLine : HardwiredShutOffLine connect mcu.l2IcoOut to powerStage.l2IcoIn;
+        connection l3ShutOffLine : HardwiredShutOffLine
+            connect l3Asic.hardwiredShutOffOut to powerStage.l3ShutOffIn;
+        connection powerStageToThrottle : PowerDriveChannel
+            connect powerStage.throttleDriveOut to throttleHw.throttleDriveIn;
+    }
+
+    part technicalEgasPlatform : TechnicalEgasPlatform;
+
+    // =========================================================================
+    // Ontology-Ready Hardware Independence Assertions (Reasoner Verification)
+    // =========================================================================
+    assert constraint l3HardwareDomainIndependence {
+        doc
+        /* MonitoringModuleAsic (L3_MM) must have distinct power and clock domains from
+         * FunctionControllerMcu to mitigate ccfSharedEcu (EGAS-e339, e343).
+         */
+        technicalEgasPlatform.l3Asic.powerDomain != technicalEgasPlatform.mcu.powerDomain and
+        technicalEgasPlatform.l3Asic.clockDomain != technicalEgasPlatform.mcu.clockDomain
+    }
+} // package EgasArch_Tv_Hardware
+
+##02_egarsarch_Tv_Tasks.sysml##
+package EgasArch_Tv_Tasks {
+    doc
+    /* SPES 2020 Technical Viewpoint - Schedulers & Execution Tasks
+     * (Section 7.2.2 Schedulers, Section 7.2.6 Tasks).
+     * Defines the MCU and L3 ASIC scheduling policies, periodic execution tasks
+     * (mapped directly to Simulink discrete Sample Times), and formal worst-case
+     * FDTI / FRTI timing assertions verifiable by a SysML v2 Reasoner.
+     */
+    private import ScalarValues::*;
+    private import SI::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Catalog_EgasStandard::qnaCycleMax;
+    private import EgasArch_Common_Catalog_SafetyTargets::*;
+    private import EgasArch_Tv_Hardware::*;
+
+    // =========================================================================
+    // 1. Scheduler & Task Base Definitions (SPES 7.2.2 & 7.2.6)
+    // =========================================================================
+    enum def SchedulingPolicyKind {
+        enum timeTriggered;
+        enum fixedPriorityPreemptive;
+    }
+
+    part def Scheduler {
+        doc
+        /* Execution scheduler bound to a physical ComputingResource. */
+        attribute policy : SchedulingPolicyKind;
+        ref part hostNode : ComputingResource [1];
+    }
+
+    action def ExecutionTask {
+        doc
+        /* Periodic software/ASIC execution task. `period` maps directly to the
+         * discrete Sample Time (Ts) in MathWorks Simulink / System Composer.
+         */
+        attribute period : DurationQuantity;
+        attribute wcet : DurationQuantity;
+        attribute deadline : DurationQuantity;
+        attribute priority : Integer;
+        attribute asil : AsilLevel = sg01Asil;
+        ref part scheduler : Scheduler [1];
+    }
+
+    // =========================================================================
+    // 2. Platform Schedulers (Main MCU & Independent L3 ASIC)
+    // =========================================================================
+    part <'SCH-MCU'> mcuScheduler : Scheduler {
+        :>> policy = SchedulingPolicyKind::fixedPriorityPreemptive;
+        ref part :>> hostNode = technicalEgasPlatform.mcu;
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Fixed-priority preemptive RTOS scheduler on FunctionControllerMcu (L2 reaction > L2 monitor > L1 control).";
+        }
+    }
+
+    part <'SCH-L3'> l3AsicScheduler : Scheduler {
+        :>> policy = SchedulingPolicyKind::timeTriggered;
+        ref part :>> hostNode = technicalEgasPlatform.l3Asic;
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Deterministic time-triggered watchdog scheduler on independent MonitoringModuleAsic.";
+        }
+    }
+
+    // =========================================================================
+    // 3. Periodic Execution Tasks (Simulink Sample Time & Timing Budget Anchors)
+    // =========================================================================
+    action <'TASK-L1'> l1ControlTask : ExecutionTask {
+        doc
+        /* Periodic L1 control & input diagnostics task (Ts = 10 ms): executes
+         * LC-01 (l1InputDiagnostics) and LC-02 (l1Control).
+         */
+        :>> period = 10 [milli * s];
+        :>> wcet = 2 [milli * s];
+        :>> deadline = 10 [milli * s];
+        :>> priority = 2;
+        ref part :>> scheduler = mcuScheduler;
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "10 ms cycle aligns with typical EGAS torque-control loop and Simulink Ts = 0.01 s.";
+        }
+    }
+
+    action <'TASK-L2M'> l2MonitorTask : ExecutionTask {
+        doc
+        /* Periodic L2 functional monitoring task (Ts = 10 ms): executes LC-03 /
+         * SUD-L2 (torque comparison, TPS/actuator diagnostics, external request guard).
+         */
+        :>> period = 10 [milli * s];
+        :>> wcet = 2 [milli * s];
+        :>> deadline = 10 [milli * s];
+        :>> priority = 3;
+        ref part :>> scheduler = mcuScheduler;
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale = "10 ms L2 monitoring cycle with higher priority than L1 control.";
+        }
+    }
+
+    action <'TASK-L2R'> l2ReactionOutputTask : ExecutionTask {
+        doc
+        /* Highest-priority MCU task (Ts = 10 ms): executes LC-04 (l2Reaction) and
+         * LC-05 (l2Output) to enforce safe-state demand, ICO, and dashboard warning.
+         */
+        :>> period = 10 [milli * s];
+        :>> wcet = 1 [milli * s];
+        :>> deadline = 10 [milli * s];
+        :>> priority = 4;
+        ref part :>> scheduler = mcuScheduler;
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "Highest priority on MCU to guarantee deterministic fault reaction latency.";
+        }
+    }
+
+    action <'TASK-L3'> l3QnaTask : ExecutionTask {
+        doc
+        /* Independent L3 Q&A monitoring task (Ts = 40 ms <= qnaCycleMax 80 ms):
+         * executes LC-06 (l3Monitor) on MonitoringModuleAsic.
+         */
+        :>> period = 40 [milli * s];
+        :>> wcet = 1 [milli * s];
+        :>> deadline = 40 [milli * s];
+        :>> priority = 1;
+        ref part :>> scheduler = l3AsicScheduler;
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
+        @ValueStatus {
+            status = ValueStatusKind::pilotAssumed;
+            rationale =
+                "40 ms Q&A period satisfies EGAS qnaCycleMax (80 ms) with 2x margin (Simulink Ts = 0.04 s).";
+        }
+    }
+
+    // =========================================================================
+    // 4. Formal Schedulability & Worst-Case Safety Timing Assertions (Reasoner)
+    // =========================================================================
+    assert constraint mcuFrameSchedulability {
+        doc
+        /* Sum of WCETs of all 10 ms MCU tasks stays within the 10 ms harmonic frame
+         * (2 + 2 + 1 = 5 ms <= 10 ms; 50% CPU load).
+         */
+        l1ControlTask.wcet + l2MonitorTask.wcet + l2ReactionOutputTask.wcet <= 10 [milli * s]
+    }
+
+    assert constraint l3QnaCycleCompliance {
+        doc
+        /* L3 Q&A task period satisfies the EGAS standard maximum Q&A cycle (80 ms). */
+        l3QnaTask.period <= qnaCycleMax
+    }
+
+    assert constraint sm02WorstCaseFdtiWithinBudget {
+        doc
+        /* SM-02 (Torque Monitoring): ADC delay + L2 task period + confirmation time <= p1Fdti
+         * (1 + 10 + 100 = 111 ms <= 500 ms).
+         */
+        technicalEgasPlatform.pvsAnalogBus.transportDelay +
+        l2MonitorTask.period +
+        sudConfirmationTime <=
+        p1Fdti
+    }
+
+    assert constraint sm02WorstCaseFrtiWithinBudget {
+        doc
+        /* SM-02 / SM-03 reaction: L2 reaction task period + power-stage switching <= p1Frti
+         * (10 + 5 = 15 ms <= 300 ms).
+         */
+        l2ReactionOutputTask.period + technicalEgasPlatform.powerStage.shutOffSwitchingTime <=
+        p1Frti
+    }
+
+    assert constraint sm03WorstCaseFdtiWithinBudget {
+        doc
+        /* SM-03 (TPS/Actuator): TPS ADC delay + L2 task period + confirmation time <= p1Fdti
+         * (1 + 10 + 50 = 61 ms <= 500 ms).
+         */
+        technicalEgasPlatform.tpsAnalogBus.transportDelay +
+        l2MonitorTask.period +
+        tpsConfirmationTime <=
+        p1Fdti
+    }
+
+    assert constraint sm04WorstCaseFdtiWithinBudget {
+        doc
+        /* SM-04 (External Request): CAN delay + L2 task period + timeout <= p1Fdti
+         * (2 + 10 + 100 = 112 ms <= 500 ms).
+         */
+        technicalEgasPlatform.vehicleCanBus.transportDelay +
+        l2MonitorTask.period +
+        extRequestTimeout <=
+        p1Fdti
+    }
+
+    assert constraint sm05WorstCaseFdtiWithinBudget {
+        doc
+        /* SM-05 (L3 Q&A): 3 wrong answers * 40 ms + SPI delay <= l3Fdti
+         * (120 + 1 = 121 ms <= 240 ms).
+         */
+        l3WrongAnswerThreshold * l3QnaTask.period +
+        technicalEgasPlatform.spiQnaBus.transportDelay <=
+        l3Fdti
+    }
+
+    assert constraint sm05WorstCaseFrtiWithinBudget {
+        doc
+        /* SM-05 (L3 Hardwired Shut-Off): shut-off line delay + power-stage switch <= l3Frti
+         * (1 + 5 = 6 ms <= 300 ms).
+         */
+        technicalEgasPlatform.l3ShutOffLine.transportDelay +
+        technicalEgasPlatform.powerStage.shutOffSwitchingTime <=
+        l3Frti
+    }
+} // package EgasArch_Tv_Tasks
+
+##03_egasarch_Tv_Deployment.sysml##
+package EgasArch_Tv_Deployment {
+    doc
+    /* SPES 2020 Technical Viewpoint - Viewpoint Mapping & Physical SM Deployment
+     * (Section 7.3 Mapping between Viewpoints).
+     * Allocates LV logical components and channels onto TV execution tasks, physical
+     * hardware nodes, and communication resources; tags all physical elements with
+     * their End-to-End Safety Mechanism IDs (SM-01 ~ SM-05); and closes the Reasoner
+     * verification chain for CCF/FFI independence.
+     */
+    private import Allocations::*;
+    private import ModelingMetadata::*;
+    private import ScalarValues::String;
+    private import Parts::Part;
+    private import EgasArch_Lwb_Logical::*;
+    private import EgasArch_Lwb_L2Monitor::l2MonitorSud;
+    private import EgasArch_Tv_Hardware::*;
+    private import EgasArch_Tv_Tasks::*;
+
+    // =========================================================================
+    // 1. Logical Component -> Execution Task Allocations
+    // =========================================================================
+    allocation deployLc01ToTask : Allocation
+        allocate logicalEgasWb.ecu.l1InputDiagnostics to l1ControlTask;
+    allocation deployLc02ToTask : Allocation allocate logicalEgasWb.ecu.l1Control to l1ControlTask;
+    allocation deployLc03ToTask : Allocation allocate logicalEgasWb.ecu.l2Monitor to l2MonitorTask;
+    allocation deploySudL2ToTask : Allocation allocate l2MonitorSud to l2MonitorTask;
+    allocation deployLc04ToTask : Allocation
+        allocate logicalEgasWb.ecu.l2Reaction to l2ReactionOutputTask;
+    allocation deployLc05ToTask : Allocation
+        allocate logicalEgasWb.ecu.l2Output to l2ReactionOutputTask;
+    allocation deployLc06ToTask : Allocation allocate logicalEgasWb.ecu.l3Monitor to l3QnaTask;
+
+    // =========================================================================
+    // 2. Execution Task & Subsystem LC -> Physical Hardware Allocations
+    // =========================================================================
+    allocation deployL1TaskToMcu : Allocation allocate l1ControlTask to technicalEgasPlatform.mcu;
+    allocation deployL2MTaskToMcu : Allocation allocate l2MonitorTask to technicalEgasPlatform.mcu;
+    allocation deployL2RTaskToMcu : Allocation
+        allocate l2ReactionOutputTask to technicalEgasPlatform.mcu;
+    allocation deployL3TaskToAsic : Allocation allocate l3QnaTask to technicalEgasPlatform.l3Asic;
+
+    allocation deployOutputStageToHw : Allocation
+        allocate logicalEgasWb.ecu.l2Output to technicalEgasPlatform.powerStage;
+    allocation deployPedalLcToHw : Allocation
+        allocate logicalEgasWb.accelerationPedal to technicalEgasPlatform.pedalHw;
+    allocation deployThrottleLcToHw : Allocation
+        allocate logicalEgasWb.throttleValve to technicalEgasPlatform.throttleHw;
+
+    // =========================================================================
+    // 3. Logical Channel -> Physical Communication Resource Allocations
+    // =========================================================================
+    allocation mapL3QnaToSpi : Allocation
+        allocate logicalEgasWb.ecu.l3QnaChannel to technicalEgasPlatform.spiQnaBus;
+    allocation mapL3ShutOffToHardwired : Allocation
+        allocate logicalEgasWb.ecu.l3ShutOffChannel to technicalEgasPlatform.l3ShutOffLine;
+    allocation mapL2IcoToHardwired : Allocation
+        allocate logicalEgasWb.ecu.reactIcoToOutChannel to technicalEgasPlatform.l2IcoLine;
+    allocation mapTpsFeedbackToAdc : Allocation
+        allocate logicalEgasWb.ecu.tpsFeedbackTapChannel to technicalEgasPlatform.tpsAnalogBus;
+    allocation mapExternalFaultToCan : Allocation
+        allocate logicalEgasWb.ecu.externalFaultChannel to technicalEgasPlatform.vehicleCanBus;
+
+    // =========================================================================
+    // 4. Physical-Level Safety Mechanism Tagging (ISO 26262: SM-01 ~ SM-05)
+    // Maps each LV SafetyMechanismChain to all physical HW nodes, physical buses,
+    // and execution tasks realizing that chain (FMEDA / System Composer SSOT).
+    // =========================================================================
+    occurrence def PhysicalSafetyMechanismDeployment {
+        attribute smId : String;
+        ref logicalSm : SafetyMechanismChain [1];
+        ref part hardwareNodes : Part [1..*];
+        ref physicalChannels : CommunicationResource [1..*];
+        ref action executionTasks : ExecutionTask [1..*];
+    }
+
+    occurrence <'PSM-01'> psm01_PedalPlausibilityLimpHome : PhysicalSafetyMechanismDeployment {
+        :>> smId = "SM-01";
+        ref :>> logicalSm = sm01_PedalPlausibilityLimpHome;
+        ref part :>> hardwareNodes = (technicalEgasPlatform.pedalHw, technicalEgasPlatform.mcu);
+        ref :>> physicalChannels = technicalEgasPlatform.pvsAnalogBus;
+        ref action :>> executionTasks = l1ControlTask;
+    }
+
+    occurrence <'PSM-02'> psm02_TorqueMonitoringSafeState : PhysicalSafetyMechanismDeployment {
+        :>> smId = "SM-02";
+        ref :>> logicalSm = sm02_TorqueMonitoringSafeState;
+        ref part :>> hardwareNodes = (technicalEgasPlatform.mcu, technicalEgasPlatform.powerStage);
+        ref :>> physicalChannels = (
+            technicalEgasPlatform.pvsAnalogBus, technicalEgasPlatform.mcuToPowerStageCtrl
+        );
+        ref action :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask);
+    }
+
+    occurrence <'PSM-03'> psm03_ThrottleActuatorIcoEscalation : PhysicalSafetyMechanismDeployment {
+        :>> smId = "SM-03";
+        ref :>> logicalSm = sm03_ThrottleActuatorIcoEscalation;
+        ref part :>> hardwareNodes = (
+            technicalEgasPlatform.throttleHw, technicalEgasPlatform.mcu,
+            technicalEgasPlatform.powerStage
+        );
+        ref :>> physicalChannels = (
+            technicalEgasPlatform.tpsAnalogBus, technicalEgasPlatform.l2IcoLine,
+            technicalEgasPlatform.powerStageToThrottle
+        );
+        ref action :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask);
+    }
+
+    occurrence <'PSM-04'> psm04_ExternalAndInputProtection : PhysicalSafetyMechanismDeployment {
+        :>> smId = "SM-04";
+        ref :>> logicalSm = sm04_ExternalAndInputProtection;
+        ref part :>> hardwareNodes = technicalEgasPlatform.mcu;
+        ref :>> physicalChannels = technicalEgasPlatform.vehicleCanBus;
+        ref action :>> executionTasks = (l1ControlTask, l2MonitorTask, l2ReactionOutputTask);
+    }
+
+    occurrence <'PSM-05'> psm05_L3ControllerMonitoringShutOff : PhysicalSafetyMechanismDeployment {
+        :>> smId = "SM-05";
+        ref :>> logicalSm = sm05_L3ControllerMonitoringShutOff;
+        ref part :>> hardwareNodes = (
+            technicalEgasPlatform.l3Asic, technicalEgasPlatform.mcu,
+            technicalEgasPlatform.powerStage
+        );
+        ref :>> physicalChannels = (
+            technicalEgasPlatform.spiQnaBus, technicalEgasPlatform.l3ShutOffLine
+        );
+        ref action :>> executionTasks = (l3QnaTask, l1ControlTask);
+    }
+
+    // =========================================================================
+    // 5. Formal CCF / FFI Physical Verification Assertions & Traceability (Reasoner)
+    // =========================================================================
+    assert constraint l3PhysicalDeploymentIndependence {
+        doc
+        /* Proves L3 monitoring task runs on a physically separate computing node from
+         * L1 control and L2 monitoring tasks (mitigates ccfSharedEcu & satisfies
+         * indepL3FromL1L2 hardware independence).
+         */
+        l3QnaTask.scheduler.hostNode != l1ControlTask.scheduler.hostNode and
+        l3QnaTask.scheduler.hostNode != l2MonitorTask.scheduler.hostNode
+    }
+
+    assert constraint l1L2SharedMpuProtection {
+        doc
+        /* Because L1 and L2 tasks share FunctionControllerMcu, hardware MPU spatial
+         * partitioning must be enabled to support indepL2FromL1 FFI.
+         */
+        l1ControlTask.scheduler.hostNode == l2MonitorTask.scheduler.hostNode implies
+        technicalEgasPlatform.mcu.hasMpuProtection
+    }
+
+    assert constraint independentHardwareShutOffEnforced {
+        doc
+        /* PowerOutputStageHw enforces independent L2 ICO and L3 hardwired shut-off
+         * paths unconditionally.
+         */
+        technicalEgasPlatform.powerStage.hasIndependentHardwareShutOff
+    }
+
+    #refinement dependency hwDomainSeparationMitigatesCcfAndL3Ffi
+        from l3HardwareDomainIndependence, l3PhysicalDeploymentIndependence
+        to ccfSharedEcu, indepL3FromL1L2;
+
+    #refinement dependency mpuPartitioningSupportsL2Ffi
+        from l1L2SharedMpuProtection
+        to indepL2FromL1;
+} // package EgasArch_Tv_Deployment
+
