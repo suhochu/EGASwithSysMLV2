@@ -22,18 +22,30 @@ package EgasArch_Common_Metadata {
     metadata def GoalConflict;
 
     metadata def GoalContribution;
+
+    metadata def MitigatesFault;
+
+    // =========================================================================
+    // Upgraded Safety Mechanism Metadata (Zero String Fields -> Reasoner-Ready)
+    // `derivedFrom` is removed; FSR traceability is expressed via #refinement dependency.
+    // =========================================================================
     metadata def SafetyMechanism {
         doc
-        /* DC and FIT are not modeled: EGAS gives no values and the hardware metric targets need an edition check. */
+        /* Upgraded ISO 26262 Safety Mechanism metadata: classifies mechanism kind,
+         * scope (detection/reaction/endToEnd), element kind, abstraction level,
+         * EGAS monitoring level, and strongly-typed targetFaults.
+         */
         attribute kind : MechanismKind;
+        attribute scope : SmScopeKind;
+        attribute elementKind : SmElementKind;
+        attribute abstractionLevel : SmAbstractionLevel;
         attribute monitoringLevel : MonitoringLevel;
-        attribute detects : String;
-        attribute derivedFrom : String;
+        attribute targetFaults : FaultModeKind [1..*];
     }
 
     metadata def FailureMode {
         doc
-        /* Common cause failure of a shared input or resource. Naming it does not show independence; DC and FIT are not modeled. */
+        /* Common cause failure of a shared input or resource. */
         attribute mode : String;
         attribute effect : String;
         attribute propagatesTo : String [1..*];
@@ -42,7 +54,7 @@ package EgasArch_Common_Metadata {
 
     metadata def IndependenceConstraint {
         doc
-        /* Intended independence of a monitoring path and its freedom-from-interference (FFI) targets. demonstrated is true only when an approved analysis shows the independence; naming the constraint does not. */
+        /* Intended independence of a monitoring path and its freedom-from-interference (FFI) targets. */
         attribute path : String [1..*];
         attribute isolatedFrom : String [1..*];
         attribute sharedResources : String [0..*];

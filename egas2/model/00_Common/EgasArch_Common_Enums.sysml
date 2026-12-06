@@ -94,6 +94,36 @@ package EgasArch_Common_Enums {
         enum plausibility;
         enum monitor;
         enum questionAnswer;
+        enum hardwareShutOff;
+    }
+
+    enum def SmScopeKind {
+        enum detection;
+        enum reaction;
+        enum endToEnd;
+    }
+
+    enum def SmElementKind {
+        enum hwElement;
+        enum swTask;
+        enum physicalPort;
+        enum physicalChannel;
+        enum logicalChain;
+    }
+
+    enum def SmAbstractionLevel {
+        enum logical;
+        enum physical;
+        enum deployment;
+    }
+
+    enum def FaultModeKind {
+        enum pvsChannelDeviation;
+        enum tpsPlausibilityDrift;
+        enum throttleActuatorStuck;
+        enum torqueExcess;
+        enum externalCanFault;
+        enum controllerIntegrityFault;
     }
 
     enum def SafetyGoalId {

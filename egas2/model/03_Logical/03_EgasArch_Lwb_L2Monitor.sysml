@@ -23,9 +23,9 @@ package EgasArch_Lwb_L2Monitor {
     private import EgasArch_Lwb_Logical::ThrottleFeedbackTapPort;
     private import EgasArch_Lwb_Logical::ThrottleCommandTapPort;
     private import EgasArch_Lwb_Logical::logicalEgasWb;
-    private import EgasArch_Lwb_Logical::sm02_TorqueMonitoringSafeState;
-    private import EgasArch_Lwb_Logical::sm03_ThrottleActuatorIcoEscalation;
-    private import EgasArch_Lwb_Logical::sm04_ExternalAndInputProtection;
+    private import EgasArch_Lwb_Logical::lsm02_TorqueMonitoringSafeState;
+    private import EgasArch_Lwb_Logical::lsm03_ThrottleActuatorIcoEscalation;
+    private import EgasArch_Lwb_Logical::lsm04_ExternalAndInputProtection;
 
     // Internal value channel between L2 torque calculation units.
     port def TorqueValuePort {
@@ -240,13 +240,13 @@ package EgasArch_Lwb_L2Monitor {
             l2MonitorSud::actualTorqueUnit,
             l2MonitorSud::excessJudgeUnit,
             l2MonitorSud::safeStateCoordinatorUnit
-        to sm02_TorqueMonitoringSafeState;
+        to lsm02_TorqueMonitoringSafeState;
 
     #refinement dependency sudUnitsRefineSm03
         from l2MonitorSud::throttleActuatorDiagUnit, l2MonitorSud::safeStateCoordinatorUnit
-        to sm03_ThrottleActuatorIcoEscalation;
+        to lsm03_ThrottleActuatorIcoEscalation;
 
     #refinement dependency sudUnitsRefineSm04
         from l2MonitorSud::externalRequestGuardUnit, l2MonitorSud::safeStateCoordinatorUnit
-        to sm04_ExternalAndInputProtection;
+        to lsm04_ExternalAndInputProtection;
 } // package EgasArch_Lwb_L2Monitor

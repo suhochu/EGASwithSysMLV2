@@ -13,6 +13,7 @@ package EgasArch_Lwb_Logical {
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Common_Enums::*;
     private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Faults::*;
     private import ScalarValues::Boolean;
     private import ScalarValues::String;
     private import EgasArch_Common_Units::DurationQuantity;
@@ -594,19 +595,21 @@ package EgasArch_Lwb_Logical {
     // All participants (ref part), channels (ref connection), and target states
     // (ref state : TorqueLimited / FuelCutOff / FullCutOff) are strongly typed.
     // =========================================================================
-    occurrence def SafetyMechanismChain {
-        attribute smId : String;
+    occurrence def LogicalSafetyMechanism {
+        attribute lsmId : String;
         ref part detectionComponents : AsilAllocatedComponent [1..*];
         ref part reactionComponents : AsilAllocatedComponent [1..*];
         ref channels : Connection [1..*];
+        ref mitigatedFaults : SafetyFault [1..*];
         ref state targetSafeState : SafeState [1..*];
         attribute fdtiBudget : DurationQuantity [0..1];
         attribute frtiBudget : DurationQuantity [0..1];
         attribute fttiLimit : DurationQuantity = sg01Ftti;
     }
 
-    occurrence <'SM-01'> sm01_PedalPlausibilityLimpHome : SafetyMechanismChain {
-        :>> smId = "SM-01";
+    occurrence <'LSM-01'> lsm01_PedalPlausibilityLimpHome : LogicalSafetyMechanism {
+        :>> lsmId = "LSM-01";
+        ref :>> mitigatedFaults = faultPvsDeviation;
         ref part :>> detectionComponents = (
             logicalEgasWb.accelerationPedal, logicalEgasWb.ecu.l1InputDiagnostics
         );
@@ -615,9 +618,11 @@ package EgasArch_Lwb_Logical {
         ref state :>> targetSafeState [1] : TorqueLimited;
         @SafetyMechanism {
             kind = MechanismKind::plausibility;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::logicalChain;
+            abstractionLevel = SmAbstractionLevel::logical;
             monitoringLevel = MonitoringLevel::L1;
-            detects = "Single-channel electrical/mechanical fault or PVS1/PVS2 deviation";
-            derivedFrom = "fsr01_PedalSensorPlausibility / SYSR-05, SYSR-06, SYSR-16";
+            targetFaults = FaultModeKind::pvsChannelDeviation;
         }
         @SourceRef {
             document = "EGAS v6.0";
@@ -630,8 +635,9 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    occurrence <'SM-02'> sm02_TorqueMonitoringSafeState : SafetyMechanismChain {
-        :>> smId = "SM-02";
+    occurrence <'LSM-02'> lsm02_TorqueMonitoringSafeState : LogicalSafetyMechanism {
+        :>> lsmId = "LSM-02";
+        ref :>> mitigatedFaults = faultTorqueExcess;
         ref part :>> detectionComponents = logicalEgasWb.ecu.l2Monitor;
         ref part :>> reactionComponents = (
             logicalEgasWb.ecu.l2Reaction, logicalEgasWb.ecu.l2Output
@@ -645,10 +651,11 @@ package EgasArch_Lwb_Logical {
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
             kind = MechanismKind::monitor;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::logicalChain;
+            abstractionLevel = SmAbstractionLevel::logical;
             monitoringLevel = MonitoringLevel::L2;
-            detects =
-                "Impermissible engine torque excess persisting >= sudConfirmationTime (100 ms)";
-            derivedFrom = "fsr06_TorqueExcessSafeState / SYSR-01, SYSR-02, SYSR-03";
+            targetFaults = FaultModeKind::torqueExcess;
         }
         @SourceRef {
             document = "EGAS v6.0";
@@ -661,8 +668,9 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    occurrence <'SM-03'> sm03_ThrottleActuatorIcoEscalation : SafetyMechanismChain {
-        :>> smId = "SM-03";
+    occurrence <'LSM-03'> lsm03_ThrottleActuatorIcoEscalation : LogicalSafetyMechanism {
+        :>> lsmId = "LSM-03";
+        ref :>> mitigatedFaults = (faultTpsPlausibility, faultThrottleActuatorStuck);
         ref part :>> detectionComponents = (
             logicalEgasWb.throttleValve, logicalEgasWb.ecu.l2Output, logicalEgasWb.ecu.l2Monitor
         );
@@ -679,11 +687,13 @@ package EgasArch_Lwb_Logical {
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
             kind = MechanismKind::monitor;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::logicalChain;
+            abstractionLevel = SmAbstractionLevel::logical;
             monitoringLevel = MonitoringLevel::L2;
-            detects =
-                "TPS1/TPS2 plausibility drift, stuck/clamped throttle, or fuel-quantity actuator error";
-            derivedFrom =
-                "fsr02_ThrottleSensorPlausibility, fsr05_ActuatorErrorDetection / SYSR-07, SYSR-09, SYSR-17, SYSR-21";
+            targetFaults = (
+                FaultModeKind::tpsPlausibilityDrift, FaultModeKind::throttleActuatorStuck
+            );
         }
         @SourceRef {
             document = "EGAS v6.0";
@@ -696,8 +706,9 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    occurrence <'SM-04'> sm04_ExternalAndInputProtection : SafetyMechanismChain {
-        :>> smId = "SM-04";
+    occurrence <'LSM-04'> lsm04_ExternalAndInputProtection : LogicalSafetyMechanism {
+        :>> lsmId = "LSM-04";
+        ref :>> mitigatedFaults = faultExternalCan;
         ref part :>> detectionComponents = (
             logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l1InputDiagnostics
         );
@@ -714,11 +725,11 @@ package EgasArch_Lwb_Logical {
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
             kind = MechanismKind::monitor;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::logicalChain;
+            abstractionLevel = SmAbstractionLevel::logical;
             monitoringLevel = MonitoringLevel::L2;
-            detects =
-                "Faulty/missing external ECU torque-increasing request or brake/cruise sensor fault";
-            derivedFrom =
-                "fsr03_SensorSystemFaultDetection, fsr04_ExternalTorqueRequestProtection / SYSR-08, SYSR-18";
+            targetFaults = FaultModeKind::externalCanFault;
         }
         @SourceRef {
             document = "EGAS v6.0";
@@ -731,8 +742,9 @@ package EgasArch_Lwb_Logical {
         }
     }
 
-    occurrence <'SM-05'> sm05_L3ControllerMonitoringShutOff : SafetyMechanismChain {
-        :>> smId = "SM-05";
+    occurrence <'LSM-05'> lsm05_L3ControllerMonitoringShutOff : LogicalSafetyMechanism {
+        :>> lsmId = "LSM-05";
+        ref :>> mitigatedFaults = faultControllerIntegrity;
         ref part :>> detectionComponents = (
             logicalEgasWb.ecu.l3Monitor, logicalEgasWb.ecu.l1Control
         );
@@ -743,10 +755,11 @@ package EgasArch_Lwb_Logical {
         :>> frtiBudget = l3Frti;
         @SafetyMechanism {
             kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::logicalChain;
+            abstractionLevel = SmAbstractionLevel::logical;
             monitoringLevel = MonitoringLevel::L3;
-            detects =
-                "Function controller integrity faults via Q&A wrong answers (>= l3WrongAnswerThreshold) or power/ROM faults";
-            derivedFrom = "fsr07_FunctionControllerMonitoring / SYSR-04, SYSR-19, SYSR-20";
+            targetFaults = FaultModeKind::controllerIntegrityFault;
         }
         @SourceRef {
             document = "EGAS v6.0";
@@ -766,24 +779,24 @@ package EgasArch_Lwb_Logical {
     // Safety Mechanism -> Requirement Traceability (#refinement dependency)
     // Closes the ontology chain: SG-01 -> FSR -> SYSR -> SM-01~05 -> LC -> HW
     // =========================================================================
-    #refinement dependency sm01RefinesReqs
-        from sm01_PedalPlausibilityLimpHome
+    #refinement dependency lsm01RefinesReqs
+        from lsm01_PedalPlausibilityLimpHome
         to
             fsr01_PedalSensorPlausibility,
             sysrPedalSensorFaultDetection,
             sysrLimpHomeTorqueLimit,
             sysrPedalRedundantSignals;
 
-    #refinement dependency sm02RefinesReqs
-        from sm02_TorqueMonitoringSafeState
+    #refinement dependency lsm02RefinesReqs
+        from lsm02_TorqueMonitoringSafeState
         to
             fsr06_TorqueExcessSafeState,
             sysrTorqueComparison,
             sysrExcessConfirmation,
             sysrSafeStateEnforcement;
 
-    #refinement dependency sm03RefinesReqs
-        from sm03_ThrottleActuatorIcoEscalation
+    #refinement dependency lsm03RefinesReqs
+        from lsm03_ThrottleActuatorIcoEscalation
         to
             fsr02_ThrottleSensorPlausibility,
             fsr05_ActuatorErrorDetection,
@@ -792,16 +805,16 @@ package EgasArch_Lwb_Logical {
             sysrThrottleRedundantSignals,
             sysrSafeStateEscalation;
 
-    #refinement dependency sm04RefinesReqs
-        from sm04_ExternalAndInputProtection
+    #refinement dependency lsm04RefinesReqs
+        from lsm04_ExternalAndInputProtection
         to
             fsr03_SensorSystemFaultDetection,
             fsr04_ExternalTorqueRequestProtection,
             sysrExternalTorqueRequestProtection,
             sysrBrakeAndCruiseSensorFaultDetection;
 
-    #refinement dependency sm05RefinesReqs
-        from sm05_L3ControllerMonitoringShutOff
+    #refinement dependency lsm05RefinesReqs
+        from lsm05_L3ControllerMonitoringShutOff
         to
             fsr07_FunctionControllerMonitoring,
             sysrControllerMonitoring,
