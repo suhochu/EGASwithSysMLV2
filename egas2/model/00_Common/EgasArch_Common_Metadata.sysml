@@ -35,6 +35,7 @@ package EgasArch_Common_Metadata {
          * scope (detection/reaction/endToEnd), element kind, abstraction level,
          * EGAS monitoring level, and strongly-typed targetFaults.
          */
+        attribute smId : String;
         attribute kind : MechanismKind;
         attribute scope : SmScopeKind;
         attribute elementKind : SmElementKind;

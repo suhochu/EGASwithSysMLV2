@@ -3,8 +3,9 @@ package EgasArch_Tv_Deployment {
     /* SPES 2020 Technical Viewpoint - Viewpoint Mapping & Physical SM Deployment
      * (Section 7.3 Mapping between Viewpoints).
      * Allocates LV logical components and channels onto TV execution tasks, physical
-     * hardware nodes, and communication resources; tags all physical elements with
-     * their End-to-End Safety Mechanism IDs (SM-01 ~ SM-05); and closes the Reasoner
+     * hardware nodes, and communication resources; maps each LogicalSafetyMechanism
+     * strictly to the active physical Detection -> Reaction -> SafeState elements
+     * (excluding generic host nodes and fault targets); and closes the Reasoner
      * verification chain for CCF/FFI independence.
      */
     private import Allocations::*;
@@ -18,7 +19,6 @@ package EgasArch_Tv_Deployment {
     private import EgasArch_Lwb_L2Monitor::l2MonitorSud;
     private import EgasArch_Tv_Hardware::*;
     private import EgasArch_Tv_Tasks::*;
-    private import EgasArch_Lwb_Logical::*;
 
     // =========================================================================
     // 1. Logical Component -> Execution Task Allocations
@@ -65,80 +65,94 @@ package EgasArch_Tv_Deployment {
         allocate logicalEgasWb.ecu.torqueIntervention to technicalEgasPlatform.vehicleCanBus;
 
     // =========================================================================
-    // 4. Physical-Level Safety Mechanism Tagging (ISO 26262: SM-01 ~ SM-05)
-    // Maps each LV LogicalSafetyMechanism to all physical HW nodes, physical buses,
-    // and execution tasks realizing that chain (FMEDA / System Composer SSOT).
+    // 4. Physical-Level Safety Mechanism Deployment (ISO 26262: PSM-01 ~ PSM-05)
+    // Includes ONLY active Detection / Reaction / Safe-State elements per SM chain
+    // (generic host MCU and fault-originating sensors/actuators are excluded).
     // =========================================================================
     occurrence def PhysicalSafetyMechanismDeployment {
         ref logicalSm : LogicalSafetyMechanism [1];
-        ref part hardwareNodes : Part [1..*];
-        ref physicalPorts : Port [0..*];
-        ref physicalChannels : CommunicationResource [1..*];
-        ref action executionTasks : ExecutionTask [1..*];
+        ref action detectionTasks : ExecutionTask [1..*];
+        ref action reactionTasks : ExecutionTask [0..*];
+        ref part safetyHwMechanisms : Part [0..*];
+        ref safetyPorts : Port [0..*];
+        ref safetyChannels : CommunicationResource [1..*];
     }
 
     occurrence <'PSM-01'> psm01_PedalPlausibilityLimpHome : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-01: PVS plausibility detection & limp-home reaction executed by
+         * l1InputDiagnostics / l1Control inside l1ControlTask over pvsAnalogBus.
+         * Host MCU and fault-originating pedalHw are excluded.
+         */
         ref :>> logicalSm = lsm01_PedalPlausibilityLimpHome;
-        ref part <'SM-01-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.pedalHw, technicalEgasPlatform.mcu,
-        );
-        ref <'SM-01-CH'> :>> physicalChannels = technicalEgasPlatform.pvsAnalogBus;
-        ref action <'SM-01-TK'> :>> executionTasks = l1ControlTask;
+        ref action :>> detectionTasks = l1ControlTask;
+        ref action :>> reactionTasks = l1ControlTask;
+        ref :>> safetyChannels = technicalEgasPlatform.pvsAnalogBus;
+
         @SafetyMechanism {
+            smId = "PSM-01";
             kind = MechanismKind::plausibility;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L1;
             targetFaults = FaultModeKind::pvsChannelDeviation;
         }
 
-        #refinement dependency LSM01toPSM01
+        #refinement dependency PSM01RefinesLSM01
             from psm01_PedalPlausibilityLimpHome
             to lsm01_PedalPlausibilityLimpHome;
     }
 
     occurrence <'PSM-02'> psm02_TorqueMonitoringSafeState : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-02: L2 torque excess detection (l2MonitorTask) and safe-state reaction
+         * (l2ReactionOutputTask -> powerStage). Host MCU is excluded.
+         */
         ref :>> logicalSm = lsm02_TorqueMonitoringSafeState;
-        ref part <'SM-02-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.mcu, technicalEgasPlatform.powerStage,
-        );
-        ref <'SM-02-PT'> :>> physicalPorts = technicalEgasPlatform.engineSensorIn;
-        ref <'SM-02-CH'> :>> physicalChannels = (
+        ref action :>> detectionTasks = l2MonitorTask;
+        ref action :>> reactionTasks = l2ReactionOutputTask;
+        ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
+        ref :>> safetyChannels = (
             technicalEgasPlatform.pvsAnalogBus, technicalEgasPlatform.engineSensorBus,
             technicalEgasPlatform.mcuToPowerStageCtrl,
         );
-        ref action <'SM-02-TK'> :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask,);
+
         @SafetyMechanism {
+            smId = "PSM-02";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L2;
             targetFaults = FaultModeKind::torqueExcess;
         }
 
-        #refinement dependency LSM02toPSM02
+        #refinement dependency PSM02RefinesLSM02
             from psm02_TorqueMonitoringSafeState
             to lsm02_TorqueMonitoringSafeState;
     }
 
     occurrence <'PSM-03'> psm03_ThrottleActuatorIcoEscalation : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-03: TPS/actuator fault detection (l2MonitorTask via tpsAnalogBus) and
+         * irreversible ICO reaction (l2ReactionOutputTask -> l2IcoOut -> l2IcoLine ->
+         * powerStage). Host MCU and fault-originating throttleHw are excluded.
+         */
         ref :>> logicalSm = lsm03_ThrottleActuatorIcoEscalation;
-        ref part <'SM-03-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.throttleHw, technicalEgasPlatform.mcu,
-            technicalEgasPlatform.powerStage,
-        );
-        ref <'SM-03-PT'> :>> physicalPorts = technicalEgasPlatform.fuelInjectorOut;
-        ref <'SM-03-CH'> :>> physicalChannels = (
+        ref action :>> detectionTasks = l2MonitorTask;
+        ref action :>> reactionTasks = l2ReactionOutputTask;
+        ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
+        ref :>> safetyPorts = technicalEgasPlatform.mcu.l2IcoOut;
+        ref :>> safetyChannels = (
             technicalEgasPlatform.tpsAnalogBus, technicalEgasPlatform.l2IcoLine,
-            technicalEgasPlatform.powerStageToThrottle, technicalEgasPlatform.fuelInjectorDrive,
         );
-        ref action <'SM-03-TK'> :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask,);
+
         @SafetyMechanism {
+            smId = "PSM-03";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L2;
             targetFaults = (
@@ -146,55 +160,65 @@ package EgasArch_Tv_Deployment {
             );
         }
 
-        #refinement dependency LSM03toPSM03
+        #refinement dependency PSM03RefinesLSM03
             from psm03_ThrottleActuatorIcoEscalation
             to lsm03_ThrottleActuatorIcoEscalation;
     }
 
     occurrence <'PSM-04'> psm04_ExternalAndInputProtection : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-04: External CAN torque-request CRC/alive/timeout check (vehicleCanBus +
+         * l2MonitorTask) and inhibition/safe-state reaction (l2ReactionOutputTask ->
+         * powerStage). Host MCU is excluded.
+         */
         ref :>> logicalSm = lsm04_ExternalAndInputProtection;
-        ref part <'SM-04-HW'> :>> hardwareNodes = technicalEgasPlatform.mcu;
-        ref <'SM-04-PT'> :>> physicalPorts = technicalEgasPlatform.vehicleCanIn;
-        ref <'SM-04-CH'> :>> physicalChannels = technicalEgasPlatform.vehicleCanBus;
-        ref action <'SM-04-TK'> :>> executionTasks = (
-            l1ControlTask, l2MonitorTask, l2ReactionOutputTask,
-        );
+        ref action :>> detectionTasks = l2MonitorTask;
+        ref action :>> reactionTasks = l2ReactionOutputTask;
+        ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
+        ref :>> safetyChannels = technicalEgasPlatform.vehicleCanBus;
+
         @SafetyMechanism {
+            smId = "PSM-04";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L2;
             targetFaults = FaultModeKind::externalCanFault;
         }
 
-        #refinement dependency LSM04toPSM04
+        #refinement dependency PSM04RefinesLSM04
             from psm04_ExternalAndInputProtection
             to lsm04_ExternalAndInputProtection;
     }
 
     occurrence <'PSM-05'> psm05_L3ControllerMonitoringShutOff : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-05: Independent L3 Q&A monitoring (l3Asic + l3QnaTask via spiQnaBus) and
+         * pure hardware shut-off reaction (hardwiredShutOffOut -> l3ShutOffLine ->
+         * powerStage), bypassing the faulty MCU entirely.
+         */
         ref :>> logicalSm = lsm05_L3ControllerMonitoringShutOff;
-        ref part <'SM-05-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.l3Asic, technicalEgasPlatform.mcu,
-            technicalEgasPlatform.powerStage,
+        ref action :>> detectionTasks = l3QnaTask;
+        ref part :>> safetyHwMechanisms = (
+            technicalEgasPlatform.l3Asic, technicalEgasPlatform.powerStage,
         );
-        ref <'SM-05-PT'> :>> physicalPorts = technicalEgasPlatform.fuelInjectorOut;
-        ref <'SM-05-CH'> :>> physicalChannels = (
+        ref :>> safetyPorts = technicalEgasPlatform.l3Asic.hardwiredShutOffOut;
+        ref :>> safetyChannels = (
             technicalEgasPlatform.spiQnaBus, technicalEgasPlatform.l3ShutOffLine,
-            technicalEgasPlatform.fuelInjectorDrive,
         );
-        ref action <'SM-05-TK'> :>> executionTasks = (l3QnaTask, l1ControlTask,);
+
         @SafetyMechanism {
+            smId = "PSM-05";
             kind = MechanismKind::questionAnswer;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L3;
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
 
-        #refinement dependency LSM05toPSM05
+        #refinement dependency PSM05RefinesLSM05
             from psm05_L3ControllerMonitoringShutOff
             to lsm05_L3ControllerMonitoringShutOff;
     }

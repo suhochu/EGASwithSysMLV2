@@ -6,6 +6,9 @@ package EgasArch_Tv_Hardware {
      * ComputingResource and typed `connection def` connectors for physical
      * CommunicationResources, keeping the model concise, Reasoner-ready, and
      * directly mappable to System Composer / Simulink connectors.
+     *
+     * @SafetyMechanism is attached ONLY to physical elements that actively perform
+     * safety detection or reaction (excluding generic host nodes and fault targets).
      */
     private import ScalarValues::*;
     private import SI::*;
@@ -66,6 +69,15 @@ package EgasArch_Tv_Hardware {
         end externalEnd : PhysicalBusPort;
         end ecuEnd : PhysicalBusPort;
 
+        @SafetyMechanism {
+            smId = "SM-CH-01";
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = FaultModeKind::externalCanFault;
+        }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
@@ -84,6 +96,15 @@ package EgasArch_Tv_Hardware {
         end mcuEnd : PhysicalBusPort;
         end asicEnd : PhysicalBusPort;
 
+        @SafetyMechanism {
+            smId = "SM-CH-02";
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
+        }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
@@ -101,6 +122,17 @@ package EgasArch_Tv_Hardware {
         end sensorEnd : AnalogLinePort;
         end mcuEnd : AnalogLinePort;
 
+        @SafetyMechanism {
+            smId = "SM-CH-03";
+            kind = MechanismKind::plausibility;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L1;
+            targetFaults = (
+                FaultModeKind::pvsChannelDeviation, FaultModeKind::tpsPlausibilityDrift
+            );
+        }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
             rationale = "1 ms ADC acquisition/filtering delay is a pilot simulation parameter.";
@@ -117,6 +149,17 @@ package EgasArch_Tv_Hardware {
         end sourceEnd : DiscreteShutOffPort;
         end targetEnd : DiscreteShutOffPort;
 
+        @SafetyMechanism {
+            smId = "SM-CH-04";
+            kind = MechanismKind::hardwareShutOff;
+            scope = SmScopeKind::reaction;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = (
+                FaultModeKind::throttleActuatorStuck, FaultModeKind::controllerIntegrityFault
+            );
+        }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e127"); }
         @ValueStatus {
             status = ValueStatusKind::'standard';
@@ -146,9 +189,9 @@ package EgasArch_Tv_Hardware {
     // =========================================================================
     part def <'HW-MCU'> FunctionControllerMcu :> ComputingResource {
         doc
-        /* Main ECU microcontroller executing L1 control/diagnostics and L2 functional
-         * monitoring/reaction tasks. Relies on MPU spatial partitioning for L1/L2 FFI
-         * and dual ADC channels for independent sensor acquisition (EGAS-e101, e127).
+        /* Main ECU microcontroller hosting L1 control/diagnostics and L2 monitoring/
+         * reaction SW tasks. As a generic execution host, the MCU itself is NOT tagged
+         * as a Safety Mechanism; only its dedicated L2 ICO discrete output port is.
          */
         :>> powerDomain = PowerDomainKind::vddMcu;
         :>> clockDomain = ClockDomainKind::clkMcu;
@@ -162,7 +205,17 @@ package EgasArch_Tv_Hardware {
         port canInterface : PhysicalBusPort;
         port spiQnaPort : PhysicalBusPort;
         port powerStageCtrlOut : PowerDrivePort;
-        port l2IcoOut : DiscreteShutOffPort;
+        port l2IcoOut : DiscreteShutOffPort {
+            @SafetyMechanism {
+                smId = "SM-PT-01";
+                kind = MechanismKind::hardwareShutOff;
+                scope = SmScopeKind::reaction;
+                elementKind = SmElementKind::physicalPort;
+                abstractionLevel = SmAbstractionLevel::physical;
+                monitoringLevel = MonitoringLevel::L2;
+                targetFaults = FaultModeKind::throttleActuatorStuck;
+            }
+        }
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e76", "EGAS-e101", "EGAS-e127"); }
         @ValueStatus {
@@ -183,8 +236,27 @@ package EgasArch_Tv_Hardware {
         attribute monitorsMcuPowerAndReset : Boolean = true;
 
         port spiQnaPort : PhysicalBusPort;
-        port hardwiredShutOffOut : DiscreteShutOffPort;
+        port hardwiredShutOffOut : DiscreteShutOffPort {
+            @SafetyMechanism {
+                smId = "SM-PT-02";
+                kind = MechanismKind::hardwareShutOff;
+                scope = SmScopeKind::reaction;
+                elementKind = SmElementKind::physicalPort;
+                abstractionLevel = SmAbstractionLevel::physical;
+                monitoringLevel = MonitoringLevel::L3;
+                targetFaults = FaultModeKind::controllerIntegrityFault;
+            }
+        }
 
+        @SafetyMechanism {
+            smId = "SM-HW-01";
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
+        }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e343"); }
         @ValueStatus {
             status = ValueStatusKind::'standard';
@@ -197,7 +269,7 @@ package EgasArch_Tv_Hardware {
         doc
         /* Actuator power output stage (throttle H-Bridge driver + fuel injector cut-off
          * switch). Implements a hardware AND-gate so either L2 ICO or L3 hardwired
-         * shut-off unconditionally de-energizes throttle and cuts fuel (SM-03, SM-05).
+         * shut-off unconditionally de-energizes throttle and cuts fuel (SM-02~SM-05).
          */
         attribute powerDomain : PowerDomainKind = PowerDomainKind::vddPowerStage;
         attribute asilCapability : AsilLevel = AsilLevel::B;
@@ -210,6 +282,18 @@ package EgasArch_Tv_Hardware {
         port throttleDriveOut : PowerDrivePort;
         port fuelInjectorOut : PowerDrivePort;
 
+        @SafetyMechanism {
+            smId = "SM-HW-02";
+            kind = MechanismKind::hardwareShutOff;
+            scope = SmScopeKind::reaction;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::torqueExcess, FaultModeKind::throttleActuatorStuck,
+                FaultModeKind::externalCanFault, FaultModeKind::controllerIntegrityFault
+            );
+        }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e127", "EGAS-e403", "EGAS-e489"); }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
@@ -220,7 +304,7 @@ package EgasArch_Tv_Hardware {
     part def <'HW-PED'> PedalSensorAssemblyHw {
         doc
         /* Dual-channel accelerator pedal sensor hardware (PVS1/PVS2) with electrically
-         * separated analog channels (SM-01, SYSR-16).
+         * separated analog channels (fault target monitored by SM-01, SYSR-16).
          */
         attribute asilCapability : AsilLevel = AsilLevel::B;
         attribute channelCount : Integer = 2;
@@ -238,7 +322,7 @@ package EgasArch_Tv_Hardware {
         doc
         /* Electronic throttle body hardware: DC motor actuator with mechanical return
          * spring (default limp-home position when de-energized) and dual TPS1/TPS2
-         * sensors (SM-03, SYSR-17).
+         * sensors (fault target monitored by SM-03, SYSR-17).
          */
         attribute asilCapability : AsilLevel = AsilLevel::B;
         attribute channelCount : Integer = 2;

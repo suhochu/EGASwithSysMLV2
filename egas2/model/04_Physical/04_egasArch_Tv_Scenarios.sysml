@@ -2,9 +2,9 @@ package EgasArch_Tv_Scenarios {
     doc
     /* SPES 2020 Technical Viewpoint - End-to-End Safety Mechanism Operational Scenarios
      * (SM-01 ~ SM-05).
-     * Models concrete fault-injection timelines across TV hardware nodes, physical
-     * communication delays, and periodic execution tasks to compute worst-case
-     * FDTI, FRTI, and FTTI reaching the target SafeState.
+     * Models concrete Fault -> Detection -> Reaction -> SafeState timelines strictly
+     * aligned 1:1 with the active SM elements deployed in EgasArch_Tv_Deployment
+     * (PSM-01 ~ PSM-05) to compute worst-case FDTI, FRTI, and FTTI.
      * Directly serves:
      *   - EgasArch_Ver_Verification (executable PassIf verdict cases VER-SM01 ~ VER-SM05)
      *   - MathWorks Simulink Test (5 Fault Injection Test Sequences for SM-01 ~ SM-05).
@@ -19,7 +19,6 @@ package EgasArch_Tv_Scenarios {
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
     private import EgasArch_Ctx_Context::FullCutOff;
-    private import EgasArch_Lwb_Logical::logicalEgasWb;
     private import EgasArch_Tv_Hardware::*;
     private import EgasArch_Tv_Tasks::*;
     private import EgasArch_Tv_Deployment::*;
@@ -42,11 +41,12 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-01 Scenario: Pedal Sensor (PVS1/PVS2) Plausibility Fault -> TorqueLimited
+    // Active SM Elements (PSM-01): pvsAnalogBus, l1ControlTask (LC-01 -> LC-02)
     // =========================================================================
     action def <'SCN-SM01'> Sm01PedalFaultScenario :> SafetyMechanismScenario {
         doc
         /* SM-01 (FSR-01, SYSR-05, SYSR-06, SYSR-16):
-         * PVS1/PVS2 deviation (15% > 5%) -> FDTI = 61 ms, FRTI = 25 ms, FTTI = 86 ms <= 1000 ms.
+         * PVS1/PVS2 deviation (15% > 5%) -> FDTI = 61 ms, FRTI = 10 ms, FTTI = 71 ms <= 1000 ms.
          */
         ref :>> deployedSm = psm01_PedalPlausibilityLimpHome;
         ref :>> injectedFault = faultPvsDeviation;
@@ -74,15 +74,13 @@ package EgasArch_Tv_Scenarios {
         then action enforceLimpHomeSafeState {
             out entered : Boolean =
                 detectAndConfirmPedalFault.confirmed and deliveredTorque <= limpHomeTorqueLimit;
-            out frti : DurationQuantity =
-                l1ControlTask.period +
-                l2ReactionOutputTask.period +
-                technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+            out frti : DurationQuantity = l1ControlTask.period;
         }
     }
 
     // =========================================================================
     // SM-02 Scenario: L2 Torque Excess -> TorqueLimited + Optical Warning
+    // Active SM Elements (PSM-02): pvsAnalogBus, l2MonitorTask -> l2ReactionOutputTask, powerStage
     // =========================================================================
     action def <'SCN-SM02'> Sm02TorqueExcessScenario :> SafetyMechanismScenario {
         doc
@@ -122,6 +120,7 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-03 Scenario: Throttle Sensor / Actuator Fault -> FuelCutOff (ICO)
+    // Active SM Elements (PSM-03): tpsAnalogBus, l2MonitorTask -> l2ReactionOutputTask, l2IcoLine, powerStage
     // =========================================================================
     action def <'SCN-SM03'> Sm03ThrottleActuatorFaultScenario :> SafetyMechanismScenario {
         doc
@@ -165,6 +164,7 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-04 Scenario: External Torque Request CAN Timeout/Corruption -> TorqueLimited
+    // Active SM Elements (PSM-04): vehicleCanBus, l2MonitorTask -> l2ReactionOutputTask, powerStage
     // =========================================================================
     action def <'SCN-SM04'> Sm04ExternalRequestFaultScenario :> SafetyMechanismScenario {
         doc
@@ -203,6 +203,7 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-05 Scenario: L3 Q&A Integrity Failure -> Independent Latched FullCutOff
+    // Active SM Elements (PSM-05): l3Asic, l3QnaTask, spiQnaBus -> l3ShutOffLine, powerStage
     // =========================================================================
     action def <'SCN-SM05'> Sm05L3ShutOffScenario :> SafetyMechanismScenario {
         doc

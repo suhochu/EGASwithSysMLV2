@@ -109,6 +109,7 @@ package EgasArch_Common_Enums {
         enum physicalPort;
         enum physicalChannel;
         enum logicalChain;
+        enum deploymentChain;
     }
 
     enum def SmAbstractionLevel {

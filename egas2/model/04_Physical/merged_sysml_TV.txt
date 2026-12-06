@@ -1,4 +1,4 @@
-##01_egasarch_Tv_hardware.sysml##
+##01_egasArch_Tv_hardware.sysml##
 package EgasArch_Tv_Hardware {
     doc
     /* SPES 2020 Technical Viewpoint - Hardware Topology & Communication Resources
@@ -262,10 +262,12 @@ package EgasArch_Tv_Hardware {
     part def <'TV-PLAT'> TechnicalEgasPlatform {
         doc
         /* Integrated physical hardware topology of the EGAS technical platform,
-         * linking 5 hardware nodes directly via 8 typed CommunicationResource
+         * linking 5 hardware nodes directly via 10 typed CommunicationResource
          * connections (no redundant intermediate bus parts).
          */
         port vehicleCanIn : PhysicalBusPort;
+        port engineSensorIn : AnalogLinePort;
+        port fuelInjectorOut : PowerDrivePort;
 
         part pedalHw : PedalSensorAssemblyHw;
         part mcu : FunctionControllerMcu;
@@ -278,6 +280,8 @@ package EgasArch_Tv_Hardware {
             connect pedalHw.pvsAnalogOut to mcu.pvsAnalogIn;
         connection tpsAnalogBus : AnalogSensorChannel
             connect throttleHw.tpsAnalogOut to mcu.tpsAnalogIn;
+        connection engineSensorBus : AnalogSensorChannel
+            connect engineSensorIn to mcu.engineSensorIn;
         connection vehicleCanBus : CanBusChannel connect vehicleCanIn to mcu.canInterface;
         connection spiQnaBus : SpiQnaChannel connect mcu.spiQnaPort to l3Asic.spiQnaPort;
         connection mcuToPowerStageCtrl : PowerDriveChannel
@@ -287,6 +291,8 @@ package EgasArch_Tv_Hardware {
             connect l3Asic.hardwiredShutOffOut to powerStage.l3ShutOffIn;
         connection powerStageToThrottle : PowerDriveChannel
             connect powerStage.throttleDriveOut to throttleHw.throttleDriveIn;
+        connection fuelInjectorDrive : PowerDriveChannel
+            connect powerStage.fuelInjectorOut to fuelInjectorOut;
     }
 
     part technicalEgasPlatform : TechnicalEgasPlatform;
@@ -304,7 +310,7 @@ package EgasArch_Tv_Hardware {
     }
 } // package EgasArch_Tv_Hardware
 
-##02_egarsarch_Tv_Tasks.sysml##
+##02_egasArch_Tv_Tasks.sysml##
 package EgasArch_Tv_Tasks {
     doc
     /* SPES 2020 Technical Viewpoint - Schedulers & Execution Tasks
@@ -452,13 +458,25 @@ package EgasArch_Tv_Tasks {
         /* Sum of WCETs of all 10 ms MCU tasks stays within the 10 ms harmonic frame
          * (2 + 2 + 1 = 5 ms <= 10 ms; 50% CPU load).
          */
-        l1ControlTask.wcet + l2MonitorTask.wcet + l2ReactionOutputTask.wcet <= 10 [milli * s]
+        l1ControlTask.wcet + l2MonitorTask.wcet + l2ReactionOutputTask.wcet <=
+        l1ControlTask.deadline
     }
 
     assert constraint l3QnaCycleCompliance {
         doc
         /* L3 Q&A task period satisfies the EGAS standard maximum Q&A cycle (80 ms). */
         l3QnaTask.period <= qnaCycleMax
+    }
+
+    assert constraint sm01WorstCaseFdtiWithinBudget {
+        doc
+        /* SM-01 (Pedal Plausibility): PVS ADC delay + L1 task period + confirmation time <= p1Fdti
+         * (1 + 10 + 50 = 61 ms <= 500 ms).
+         */
+        technicalEgasPlatform.pvsAnalogBus.transportDelay +
+        l1ControlTask.period +
+        pvsConfirmationTime <=
+        p1Fdti
     }
 
     assert constraint sm02WorstCaseFdtiWithinBudget {
@@ -524,7 +542,7 @@ package EgasArch_Tv_Tasks {
     }
 } // package EgasArch_Tv_Tasks
 
-##03_egasarch_Tv_Deployment.sysml##
+##03_egasArch_Tv_Deployment.sysml##
 package EgasArch_Tv_Deployment {
     doc
     /* SPES 2020 Technical Viewpoint - Viewpoint Mapping & Physical SM Deployment
@@ -536,12 +554,16 @@ package EgasArch_Tv_Deployment {
      */
     private import Allocations::*;
     private import ModelingMetadata::*;
-    private import ScalarValues::String;
     private import Parts::Part;
+    private import Ports::Port;
+    private import EgasArch_Common_Enums::*;
+    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Faults::*;
     private import EgasArch_Lwb_Logical::*;
     private import EgasArch_Lwb_L2Monitor::l2MonitorSud;
     private import EgasArch_Tv_Hardware::*;
     private import EgasArch_Tv_Tasks::*;
+    private import EgasArch_Lwb_Logical::*;
 
     // =========================================================================
     // 1. Logical Component -> Execution Task Allocations
@@ -584,73 +606,142 @@ package EgasArch_Tv_Deployment {
         allocate logicalEgasWb.ecu.reactIcoToOutChannel to technicalEgasPlatform.l2IcoLine;
     allocation mapTpsFeedbackToAdc : Allocation
         allocate logicalEgasWb.ecu.tpsFeedbackTapChannel to technicalEgasPlatform.tpsAnalogBus;
-    allocation mapExternalFaultToCan : Allocation
-        allocate logicalEgasWb.ecu.externalFaultChannel to technicalEgasPlatform.vehicleCanBus;
+    allocation mapExternalRequestToCan : Allocation
+        allocate logicalEgasWb.ecu.torqueIntervention to technicalEgasPlatform.vehicleCanBus;
 
     // =========================================================================
     // 4. Physical-Level Safety Mechanism Tagging (ISO 26262: SM-01 ~ SM-05)
-    // Maps each LV SafetyMechanismChain to all physical HW nodes, physical buses,
+    // Maps each LV LogicalSafetyMechanism to all physical HW nodes, physical buses,
     // and execution tasks realizing that chain (FMEDA / System Composer SSOT).
     // =========================================================================
     occurrence def PhysicalSafetyMechanismDeployment {
-        attribute smId : String;
-        ref logicalSm : SafetyMechanismChain [1];
+        ref logicalSm : LogicalSafetyMechanism [1];
         ref part hardwareNodes : Part [1..*];
+        ref physicalPorts : Port [0..*];
         ref physicalChannels : CommunicationResource [1..*];
         ref action executionTasks : ExecutionTask [1..*];
     }
 
     occurrence <'PSM-01'> psm01_PedalPlausibilityLimpHome : PhysicalSafetyMechanismDeployment {
-        :>> smId = "SM-01";
-        ref :>> logicalSm = sm01_PedalPlausibilityLimpHome;
-        ref part :>> hardwareNodes = (technicalEgasPlatform.pedalHw, technicalEgasPlatform.mcu);
-        ref :>> physicalChannels = technicalEgasPlatform.pvsAnalogBus;
-        ref action :>> executionTasks = l1ControlTask;
+        ref :>> logicalSm = lsm01_PedalPlausibilityLimpHome;
+        ref part <'SM-01-HW'> :>> hardwareNodes = (
+            technicalEgasPlatform.pedalHw, technicalEgasPlatform.mcu,
+        );
+        ref <'SM-01-CH'> :>> physicalChannels = technicalEgasPlatform.pvsAnalogBus;
+        ref action <'SM-01-TK'> :>> executionTasks = l1ControlTask;
+        @SafetyMechanism {
+            kind = MechanismKind::plausibility;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::deployment;
+            monitoringLevel = MonitoringLevel::L1;
+            targetFaults = FaultModeKind::pvsChannelDeviation;
+        }
+
+        #refinement dependency LSM01toPSM01
+            from psm01_PedalPlausibilityLimpHome
+            to lsm01_PedalPlausibilityLimpHome;
     }
 
     occurrence <'PSM-02'> psm02_TorqueMonitoringSafeState : PhysicalSafetyMechanismDeployment {
-        :>> smId = "SM-02";
-        ref :>> logicalSm = sm02_TorqueMonitoringSafeState;
-        ref part :>> hardwareNodes = (technicalEgasPlatform.mcu, technicalEgasPlatform.powerStage);
-        ref :>> physicalChannels = (
-            technicalEgasPlatform.pvsAnalogBus, technicalEgasPlatform.mcuToPowerStageCtrl
+        ref :>> logicalSm = lsm02_TorqueMonitoringSafeState;
+        ref part <'SM-02-HW'> :>> hardwareNodes = (
+            technicalEgasPlatform.mcu, technicalEgasPlatform.powerStage,
         );
-        ref action :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask);
+        ref <'SM-02-PT'> :>> physicalPorts = technicalEgasPlatform.engineSensorIn;
+        ref <'SM-02-CH'> :>> physicalChannels = (
+            technicalEgasPlatform.pvsAnalogBus, technicalEgasPlatform.engineSensorBus,
+            technicalEgasPlatform.mcuToPowerStageCtrl,
+        );
+        ref action <'SM-02-TK'> :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask,);
+        @SafetyMechanism {
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::deployment;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = FaultModeKind::torqueExcess;
+        }
+
+        #refinement dependency LSM02toPSM02
+            from psm02_TorqueMonitoringSafeState
+            to lsm02_TorqueMonitoringSafeState;
     }
 
     occurrence <'PSM-03'> psm03_ThrottleActuatorIcoEscalation : PhysicalSafetyMechanismDeployment {
-        :>> smId = "SM-03";
-        ref :>> logicalSm = sm03_ThrottleActuatorIcoEscalation;
-        ref part :>> hardwareNodes = (
+        ref :>> logicalSm = lsm03_ThrottleActuatorIcoEscalation;
+        ref part <'SM-03-HW'> :>> hardwareNodes = (
             technicalEgasPlatform.throttleHw, technicalEgasPlatform.mcu,
-            technicalEgasPlatform.powerStage
+            technicalEgasPlatform.powerStage,
         );
-        ref :>> physicalChannels = (
+        ref <'SM-03-PT'> :>> physicalPorts = technicalEgasPlatform.fuelInjectorOut;
+        ref <'SM-03-CH'> :>> physicalChannels = (
             technicalEgasPlatform.tpsAnalogBus, technicalEgasPlatform.l2IcoLine,
-            technicalEgasPlatform.powerStageToThrottle
+            technicalEgasPlatform.powerStageToThrottle, technicalEgasPlatform.fuelInjectorDrive,
         );
-        ref action :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask);
+        ref action <'SM-03-TK'> :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask,);
+        @SafetyMechanism {
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::deployment;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::tpsPlausibilityDrift, FaultModeKind::throttleActuatorStuck,
+            );
+        }
+
+        #refinement dependency LSM03toPSM03
+            from psm03_ThrottleActuatorIcoEscalation
+            to lsm03_ThrottleActuatorIcoEscalation;
     }
 
     occurrence <'PSM-04'> psm04_ExternalAndInputProtection : PhysicalSafetyMechanismDeployment {
-        :>> smId = "SM-04";
-        ref :>> logicalSm = sm04_ExternalAndInputProtection;
-        ref part :>> hardwareNodes = technicalEgasPlatform.mcu;
-        ref :>> physicalChannels = technicalEgasPlatform.vehicleCanBus;
-        ref action :>> executionTasks = (l1ControlTask, l2MonitorTask, l2ReactionOutputTask);
+        ref :>> logicalSm = lsm04_ExternalAndInputProtection;
+        ref part <'SM-04-HW'> :>> hardwareNodes = technicalEgasPlatform.mcu;
+        ref <'SM-04-PT'> :>> physicalPorts = technicalEgasPlatform.vehicleCanIn;
+        ref <'SM-04-CH'> :>> physicalChannels = technicalEgasPlatform.vehicleCanBus;
+        ref action <'SM-04-TK'> :>> executionTasks = (
+            l1ControlTask, l2MonitorTask, l2ReactionOutputTask,
+        );
+        @SafetyMechanism {
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::deployment;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = FaultModeKind::externalCanFault;
+        }
+
+        #refinement dependency LSM04toPSM04
+            from psm04_ExternalAndInputProtection
+            to lsm04_ExternalAndInputProtection;
     }
 
     occurrence <'PSM-05'> psm05_L3ControllerMonitoringShutOff : PhysicalSafetyMechanismDeployment {
-        :>> smId = "SM-05";
-        ref :>> logicalSm = sm05_L3ControllerMonitoringShutOff;
-        ref part :>> hardwareNodes = (
+        ref :>> logicalSm = lsm05_L3ControllerMonitoringShutOff;
+        ref part <'SM-05-HW'> :>> hardwareNodes = (
             technicalEgasPlatform.l3Asic, technicalEgasPlatform.mcu,
-            technicalEgasPlatform.powerStage
+            technicalEgasPlatform.powerStage,
         );
-        ref :>> physicalChannels = (
-            technicalEgasPlatform.spiQnaBus, technicalEgasPlatform.l3ShutOffLine
+        ref <'SM-05-PT'> :>> physicalPorts = technicalEgasPlatform.fuelInjectorOut;
+        ref <'SM-05-CH'> :>> physicalChannels = (
+            technicalEgasPlatform.spiQnaBus, technicalEgasPlatform.l3ShutOffLine,
+            technicalEgasPlatform.fuelInjectorDrive,
         );
-        ref action :>> executionTasks = (l3QnaTask, l1ControlTask);
+        ref action <'SM-05-TK'> :>> executionTasks = (l3QnaTask, l1ControlTask,);
+        @SafetyMechanism {
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::deployment;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
+        }
+
+        #refinement dependency LSM05toPSM05
+            from psm05_L3ControllerMonitoringShutOff
+            to lsm05_L3ControllerMonitoringShutOff;
     }
 
     // =========================================================================
@@ -690,5 +781,268 @@ package EgasArch_Tv_Deployment {
     #refinement dependency mpuPartitioningSupportsL2Ffi
         from l1L2SharedMpuProtection
         to indepL2FromL1;
+
+    // =========================================================================
+    // First-Class Fault Mitigation Traceability (PSM-01 ~ PSM-05 -> FLT-01 ~ FLT-06)
+    // Enables Reasoner detection of any uncovered SafetyFault.
+    // =========================================================================
+    #MitigatesFault dependency psm01MitigatesPvsFault
+        from psm01_PedalPlausibilityLimpHome
+        to faultPvsDeviation;
+    #MitigatesFault dependency psm02MitigatesTorqueExcess
+        from psm02_TorqueMonitoringSafeState
+        to faultTorqueExcess;
+    #MitigatesFault dependency psm03MitigatesThrottleFaults
+        from psm03_ThrottleActuatorIcoEscalation
+        to faultTpsPlausibility, faultThrottleActuatorStuck;
+    #MitigatesFault dependency psm04MitigatesExternalCanFault
+        from psm04_ExternalAndInputProtection
+        to faultExternalCan;
+    #MitigatesFault dependency psm05MitigatesControllerFault
+        from psm05_L3ControllerMonitoringShutOff
+        to faultControllerIntegrity;
 } // package EgasArch_Tv_Deployment
+
+##04_egasArch_Tv_Scenarios.sysml##
+package EgasArch_Tv_Scenarios {
+    doc
+    /* SPES 2020 Technical Viewpoint - End-to-End Safety Mechanism Operational Scenarios
+     * (SM-01 ~ SM-05).
+     * Models concrete fault-injection timelines across TV hardware nodes, physical
+     * communication delays, and periodic execution tasks to compute worst-case
+     * FDTI, FRTI, and FTTI reaching the target SafeState.
+     * Directly serves:
+     *   - EgasArch_Ver_Verification (executable PassIf verdict cases VER-SM01 ~ VER-SM05)
+     *   - MathWorks Simulink Test (5 Fault Injection Test Sequences for SM-01 ~ SM-05).
+     */
+    private import ScalarValues::*;
+    private import SI::*;
+    private import EgasArch_Common_Units::*;
+    private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
+    private import EgasArch_Common_Catalog_SafetyTargets::*;
+    private import EgasArch_Common_Faults::*;
+    private import EgasArch_Ctx_Context::SafeState;
+    private import EgasArch_Ctx_Context::TorqueLimited;
+    private import EgasArch_Ctx_Context::FuelCutOff;
+    private import EgasArch_Ctx_Context::FullCutOff;
+    private import EgasArch_Lwb_Logical::logicalEgasWb;
+    private import EgasArch_Tv_Hardware::*;
+    private import EgasArch_Tv_Tasks::*;
+    private import EgasArch_Tv_Deployment::*;
+
+    // =========================================================================
+    // Reusable Base Template for End-to-End SM Fault-Injection Scenarios
+    // =========================================================================
+    action def SafetyMechanismScenario {
+        doc
+        /* Common fault-injection scenario contract for SM-01 ~ SM-05. */
+        ref deployedSm : PhysicalSafetyMechanismDeployment [1];
+        ref injectedFault : SafetyFault [1..*];
+        ref state targetSafeState : SafeState [1];
+        out attribute faultConfirmed : Boolean;
+        out attribute safeStateEntered : Boolean;
+        out attribute measuredFdti : DurationQuantity;
+        out attribute measuredFrti : DurationQuantity;
+        out attribute measuredFtti : DurationQuantity = measuredFdti + measuredFrti;
+    }
+
+    // =========================================================================
+    // SM-01 Scenario: Pedal Sensor (PVS1/PVS2) Plausibility Fault -> TorqueLimited
+    // =========================================================================
+    action def <'SCN-SM01'> Sm01PedalFaultScenario :> SafetyMechanismScenario {
+        doc
+        /* SM-01 (FSR-01, SYSR-05, SYSR-06, SYSR-16):
+         * PVS1/PVS2 deviation (15% > 5%) -> FDTI = 61 ms, FRTI = 25 ms, FTTI = 86 ms <= 1000 ms.
+         */
+        ref :>> deployedSm = psm01_PedalPlausibilityLimpHome;
+        ref :>> injectedFault = faultPvsDeviation;
+        ref state :>> targetSafeState [1] : TorqueLimited;
+
+        out :>> faultConfirmed = detectAndConfirmPedalFault.confirmed;
+        out :>> safeStateEntered = enforceLimpHomeSafeState.entered;
+        out :>> measuredFdti = detectAndConfirmPedalFault.fdti;
+        out :>> measuredFrti = enforceLimpHomeSafeState.frti;
+
+        attribute injectedPvs1 : PercentQuantity = 60.0 as PercentQuantity;
+        attribute injectedPvs2 : PercentQuantity = 45.0 as PercentQuantity;
+        attribute deliveredTorque : TorqueQuantity = 45 [N * m];
+
+        action injectPvsDeviationFault {
+            out deviationExceeded : Boolean = injectedPvs1 - injectedPvs2 > pvsDeviationLimit;
+        }
+        then action detectAndConfirmPedalFault {
+            out confirmed : Boolean = injectPvsDeviationFault.deviationExceeded;
+            out fdti : DurationQuantity =
+                technicalEgasPlatform.pvsAnalogBus.transportDelay +
+                l1ControlTask.period +
+                pvsConfirmationTime;
+        }
+        then action enforceLimpHomeSafeState {
+            out entered : Boolean =
+                detectAndConfirmPedalFault.confirmed and deliveredTorque <= limpHomeTorqueLimit;
+            out frti : DurationQuantity =
+                l1ControlTask.period +
+                l2ReactionOutputTask.period +
+                technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+        }
+    }
+
+    // =========================================================================
+    // SM-02 Scenario: L2 Torque Excess -> TorqueLimited + Optical Warning
+    // =========================================================================
+    action def <'SCN-SM02'> Sm02TorqueExcessScenario :> SafetyMechanismScenario {
+        doc
+        /* SM-02 (FSR-06, SYSR-01~03, SUD-L2-01~03):
+         * Actual torque (180 N*m) > permissible torque (120 N*m) persisted >= 100 ms ->
+         * FDTI = 111 ms, FRTI = 15 ms, FTTI = 126 ms <= 1000 ms.
+         */
+        ref :>> deployedSm = psm02_TorqueMonitoringSafeState;
+        ref :>> injectedFault = faultTorqueExcess;
+        ref state :>> targetSafeState [1] : TorqueLimited;
+
+        out :>> faultConfirmed = confirmExcessInL2Monitor.confirmed;
+        out :>> safeStateEntered = enforceL2SafeStateAndWarn.entered;
+        out :>> measuredFdti = confirmExcessInL2Monitor.fdti;
+        out :>> measuredFrti = enforceL2SafeStateAndWarn.frti;
+
+        attribute permissibleTorque : TorqueQuantity = 120 [N * m];
+        attribute injectedActualTorque : TorqueQuantity = 180 [N * m];
+        attribute opticalWarningIssued : Boolean = true;
+
+        action injectTorqueExcessFault {
+            out excessDetected : Boolean = injectedActualTorque > permissibleTorque;
+        }
+        then action confirmExcessInL2Monitor {
+            out confirmed : Boolean = injectTorqueExcessFault.excessDetected;
+            out fdti : DurationQuantity =
+                technicalEgasPlatform.pvsAnalogBus.transportDelay +
+                l2MonitorTask.period +
+                sudConfirmationTime;
+        }
+        then action enforceL2SafeStateAndWarn {
+            out entered : Boolean = confirmExcessInL2Monitor.confirmed and opticalWarningIssued;
+            out frti : DurationQuantity =
+                l2ReactionOutputTask.period + technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+        }
+    }
+
+    // =========================================================================
+    // SM-03 Scenario: Throttle Sensor / Actuator Fault -> FuelCutOff (ICO)
+    // =========================================================================
+    action def <'SCN-SM03'> Sm03ThrottleActuatorFaultScenario :> SafetyMechanismScenario {
+        doc
+        /* SM-03 (FSR-02, FSR-05, SYSR-07, SYSR-09, SYSR-17, SYSR-21, SUD-L2-04, SUD-L2-06):
+         * Stuck throttle deviation (25% > 7%) -> FDTI = 61 ms, FRTI = 16 ms, FTTI = 77 ms <= 1000 ms.
+         */
+        ref :>> deployedSm = psm03_ThrottleActuatorIcoEscalation;
+        ref :>> injectedFault = (faultTpsPlausibility, faultThrottleActuatorStuck);
+        ref state :>> targetSafeState [1] : FuelCutOff;
+
+        out :>> faultConfirmed = detectActuatorFaultInL2.confirmed;
+        out :>> safeStateEntered = escalateToIrreversibleIco.entered;
+        out :>> measuredFdti = detectActuatorFaultInL2.fdti;
+        out :>> measuredFrti = escalateToIrreversibleIco.frti;
+
+        attribute commandedThrottle : PercentQuantity = 20.0 as PercentQuantity;
+        attribute stuckThrottleFeedback : PercentQuantity = 45.0 as PercentQuantity;
+        attribute irreversibleIcoActive : Boolean = true;
+        attribute throttleCurrentless : Boolean = true;
+
+        action injectStuckThrottleFault {
+            out actuatorDeviationExceeded : Boolean =
+                stuckThrottleFeedback - commandedThrottle > throttleTrackingErrorLimit;
+        }
+        then action detectActuatorFaultInL2 {
+            out confirmed : Boolean = injectStuckThrottleFault.actuatorDeviationExceeded;
+            out fdti : DurationQuantity =
+                technicalEgasPlatform.tpsAnalogBus.transportDelay +
+                l2MonitorTask.period +
+                tpsConfirmationTime;
+        }
+        then action escalateToIrreversibleIco {
+            out entered : Boolean =
+                detectActuatorFaultInL2.confirmed and irreversibleIcoActive and throttleCurrentless;
+            out frti : DurationQuantity =
+                l2ReactionOutputTask.period +
+                technicalEgasPlatform.l2IcoLine.transportDelay +
+                technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+        }
+    }
+
+    // =========================================================================
+    // SM-04 Scenario: External Torque Request CAN Timeout/Corruption -> TorqueLimited
+    // =========================================================================
+    action def <'SCN-SM04'> Sm04ExternalRequestFaultScenario :> SafetyMechanismScenario {
+        doc
+        /* SM-04 (FSR-03, FSR-04, SYSR-08, SYSR-18, SUD-L2-05):
+         * External ECU alive-counter timeout (120 ms > 100 ms) ->
+         * FDTI = 112 ms, FRTI = 15 ms, FTTI = 127 ms <= 1000 ms.
+         */
+        ref :>> deployedSm = psm04_ExternalAndInputProtection;
+        ref :>> injectedFault = faultExternalCan;
+        ref state :>> targetSafeState [1] : TorqueLimited;
+
+        out :>> faultConfirmed = detectExternalFaultInL2.confirmed;
+        out :>> safeStateEntered = inhibitAndEnterTorqueLimited.entered;
+        out :>> measuredFdti = detectExternalFaultInL2.fdti;
+        out :>> measuredFrti = inhibitAndEnterTorqueLimited.frti;
+
+        attribute injectedCanTimeout : DurationQuantity = 120 [milli * s];
+        attribute faultyRequestInhibited : Boolean = true;
+
+        action injectExternalCanFault {
+            out timeoutExceeded : Boolean = injectedCanTimeout > extRequestTimeout;
+        }
+        then action detectExternalFaultInL2 {
+            out confirmed : Boolean = injectExternalCanFault.timeoutExceeded;
+            out fdti : DurationQuantity =
+                technicalEgasPlatform.vehicleCanBus.transportDelay +
+                l2MonitorTask.period +
+                extRequestTimeout;
+        }
+        then action inhibitAndEnterTorqueLimited {
+            out entered : Boolean = detectExternalFaultInL2.confirmed and faultyRequestInhibited;
+            out frti : DurationQuantity =
+                l2ReactionOutputTask.period + technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+        }
+    }
+
+    // =========================================================================
+    // SM-05 Scenario: L3 Q&A Integrity Failure -> Independent Latched FullCutOff
+    // =========================================================================
+    action def <'SCN-SM05'> Sm05L3ShutOffScenario :> SafetyMechanismScenario {
+        doc
+        /* SM-05 (FSR-07, SYSR-04, SYSR-19, SYSR-20):
+         * 3 consecutive wrong Q&A answers on l3Asic (40 ms cycle) -> hardwired shut-off
+         * bypassing MCU -> FDTI = 121 ms, FRTI = 6 ms, FTTI = 127 ms <= 1000 ms.
+         */
+        ref :>> deployedSm = psm05_L3ControllerMonitoringShutOff;
+        ref :>> injectedFault = faultControllerIntegrity;
+        ref state :>> targetSafeState [1] : FullCutOff;
+
+        out :>> faultConfirmed = detectFaultInL3Asic.confirmed;
+        out :>> safeStateEntered = assertHardwiredShutOff.entered;
+        out :>> measuredFdti = detectFaultInL3Asic.fdti;
+        out :>> measuredFrti = assertHardwiredShutOff.frti;
+
+        attribute injectedWrongAnswers : Integer = 3;
+        attribute independentShutOffLatched : Boolean = true;
+
+        action injectControllerQnaFault {
+            out thresholdReached : Boolean = injectedWrongAnswers >= l3WrongAnswerThreshold;
+        }
+        then action detectFaultInL3Asic {
+            out confirmed : Boolean = injectControllerQnaFault.thresholdReached;
+            out fdti : DurationQuantity =
+                l3WrongAnswerThreshold * l3QnaTask.period +
+                technicalEgasPlatform.spiQnaBus.transportDelay;
+        }
+        then action assertHardwiredShutOff {
+            out entered : Boolean = detectFaultInL3Asic.confirmed and independentShutOffLatched;
+            out frti : DurationQuantity =
+                technicalEgasPlatform.l3ShutOffLine.transportDelay +
+                technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+        }
+    }
+} // package EgasArch_Tv_Scenarios
 

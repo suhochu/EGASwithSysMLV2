@@ -509,598 +509,424 @@ package EgasArch_Fbb_Function {
 
 ##02_EgasArch_Fwb_Function.sysml##
 package EgasArch_Fwb_Function {
-    doc
-    /* Functional white box (FWB) of EgasSystem (SPES 2020 Ch. 5, Step 6-7): specializes
-     * the five composite UF groups and EgasUserFunctions from EgasArch_Fbb_Function,
-     * redefining each atomic UF (UF-01~17) with inline realization functions (FN-01~47)
-     * ready for 1:1 allocation to logical components in 03_Logical. FBB boundary binds,
-     * inter-group flows, and decomposition traceability are inherited automatically.
-     */
     private import ScalarValues::*;
-    private import ModelingMetadata::*;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Fbb_Function::*;
-    private import EgasArch_Sysr_L2Monitor::*;
 
-    // =====================================================================
-    // Group 1 Wb: dual-channel sensor acquisition and diagnosis (UF-01~05)
-    // =====================================================================
-    action def <'UF-G1-WB'> SensorFaultDiagnosisWb :> SensorFaultDiagnosisFunctions {
-        action <'UF-01-WB'> :>> pedalSensorFaultDetection {
-            action <'FN-01'> comparePedalChannels {
+    action def <'UF-G1-WB'> EgasUserFunctionsWb :> EgasUserFunctions {
+        doc
+        /* UF-G1-WB: Complete Functional White-Box specialization of UF-G1
+         * (EgasUserFunctions). Inherits all 15 user functions (UF-01 ~ UF-15) and
+         * inter-UF flows from EgasArch_Fbb_Function, and redefines (:>>) every user
+         * function with inline atomic white-box actions (FN-01 ~ FN-26) without
+         * introducing redundant standalone action defs.
+         */
+
+        // UF-01 White-Box Decomposition (GP-A)
+        action :>> torqueComparison {
+            action <'FN-01'> derivePermissibleTorque {
                 doc
-                /* compare redundant pedal channels PVS1/PVS2 by range/synchronism. Deviation limit is tbd. */
+                /* FN-01: derive the permissible torque from driver pedal, cruise control,
+                 * brake, and external torque intervention inputs.
+                 */
                 in pedalPosition : AccelerationPedalPosition;
-                out channelDeviated : Boolean;
-            }
-            action <'FN-02'> confirmPedalFault {
-                doc
-                /* debounce pedal deviation to confirmed fault and request torqueLimited safe state. Confirmation time is tbd. */
-                in channelDeviated : Boolean;
-                out pedalFault : PedalFaultStatus;
-                out safeStateRequest : SafeStateRequest;
-            }
-            bind pedalPosition = comparePedalChannels.pedalPosition;
-            flow comparePedalChannels.channelDeviated to confirmPedalFault.channelDeviated;
-            bind confirmPedalFault.pedalFault = pedalFault;
-            bind confirmPedalFault.safeStateRequest = safeStateRequest;
-        }
-
-        action <'UF-02-WB'> :>> throttleSensorFaultDetection {
-            action <'FN-03'> compareThrottleChannels {
-                doc
-                /* compare redundant throttle channels TPS1/TPS2 by range/synchronism. Deviation limit is tbd. */
-                in throttleFeedback : ThrottlePositionFeedback;
-                out channelDeviated : Boolean;
-            }
-            action <'FN-04'> checkThrottleLoadPlausibility {
-                doc
-                /* check throttle position against substitute value (TVDV) and engine load for plausibility (SUD-L2-04). Rule is tbd. */
-                in throttleFeedback : ThrottlePositionFeedback;
-                in engineSensor : EngineSensorData;
-                out loadImplausible : Boolean;
-            }
-            action <'FN-05'> confirmThrottleFault {
-                doc
-                /* confirm throttle sensor fault and request safe state directly; no limp-home stage (EGAS-e96, e106, e112, e468). */
-                in channelDeviated : Boolean;
-                in loadImplausible : Boolean;
-                out throttleFault : ThrottleFaultStatus;
-                out safeStateRequest : SafeStateRequest;
-            }
-            bind throttleFeedback = compareThrottleChannels.throttleFeedback;
-            bind throttleFeedback = checkThrottleLoadPlausibility.throttleFeedback;
-            bind engineSensor = checkThrottleLoadPlausibility.engineSensor;
-            flow compareThrottleChannels.channelDeviated to confirmThrottleFault.channelDeviated;
-            flow
-                checkThrottleLoadPlausibility.loadImplausible
-                to confirmThrottleFault.loadImplausible;
-            bind confirmThrottleFault.throttleFault = throttleFault;
-            bind confirmThrottleFault.safeStateRequest = safeStateRequest;
-        }
-
-        action <'UF-03-WB'> :>> brakeAndCruiseSensorFaultDetection {
-            action <'FN-06'> checkBrakeDualSignalPlausibility {
-                doc
-                /* check dual brake signals (SS/BTS) for plausibility (EGAS-e504-e506). Rule is tbd. */
+                in cruiseControl : CruiseControlRequest;
                 in brakePosition : BrakePedalPosition;
-                out brakeSignalImplausible : Boolean;
-            }
-            action <'FN-07'> detectCruiseLeverFault {
-                doc
-                /* detect cruise control lever sensor fault from optional cruise control request. */
-                in ccRequest : CruiseControlRequest [0..1];
-                out ccLeverFaultDetected : Boolean;
-            }
-            action <'FN-08'> confirmBrakeCruiseFault {
-                doc
-                /* confirm brake/cruise fault, switch cruise control off and request torqueLimited safe state. */
-                in brakeSignalImplausible : Boolean;
-                in ccLeverFaultDetected : Boolean;
-                out faultStatus : BrakeCruiseFaultStatus;
-                out safeStateRequest : SafeStateRequest;
-            }
-            bind brakePosition = checkBrakeDualSignalPlausibility.brakePosition;
-            bind ccRequest = detectCruiseLeverFault.ccRequest;
-            flow
-                checkBrakeDualSignalPlausibility.brakeSignalImplausible
-                to confirmBrakeCruiseFault.brakeSignalImplausible;
-            flow
-                detectCruiseLeverFault.ccLeverFaultDetected
-                to confirmBrakeCruiseFault.ccLeverFaultDetected;
-            bind confirmBrakeCruiseFault.faultStatus = faultStatus;
-            bind confirmBrakeCruiseFault.safeStateRequest = safeStateRequest;
-        }
-
-        action <'UF-04-WB'> :>> externalTorqueRequestProtection {
-            action <'FN-09'> checkTransmissionPathIntegrity {
-                doc
-                /* check external torque request transmission path by checksum (SUD-L2-05). */
                 in torqueRequest : TorqueInterventionRequest;
-                out transmissionValid : Boolean;
-            }
-            action <'FN-10'> checkRequestActuality {
-                doc
-                /* check external torque request actuality by aliveCounter (SUD-L2-05). */
-                in torqueRequest : TorqueInterventionRequest;
-                out requestCurrent : Boolean;
-            }
-            action <'FN-11'> validateExternalTorqueRequest {
-                doc
-                /* forward request as validatedRequest only while both checks pass; otherwise inhibit and request torqueLimited (EGAS-e51, e108, e148, e494-e496, e508-e509). */
-                in torqueRequest : TorqueInterventionRequest;
-                in transmissionValid : Boolean;
-                in requestCurrent : Boolean;
-                out faultStatus : ExternalRequestFaultStatus;
-                out validatedRequest : TorqueInterventionRequest [0..1];
-                out safeStateRequest : SafeStateRequest;
-            }
-            bind torqueRequest = checkTransmissionPathIntegrity.torqueRequest;
-            bind torqueRequest = checkRequestActuality.torqueRequest;
-            bind torqueRequest = validateExternalTorqueRequest.torqueRequest;
-            flow
-                checkTransmissionPathIntegrity.transmissionValid
-                to validateExternalTorqueRequest.transmissionValid;
-            flow
-                checkRequestActuality.requestCurrent
-                to validateExternalTorqueRequest.requestCurrent;
-            bind validateExternalTorqueRequest.faultStatus = faultStatus;
-            bind validateExternalTorqueRequest.validatedRequest = validatedRequest;
-            bind validateExternalTorqueRequest.safeStateRequest = safeStateRequest;
-        }
-
-        action <'UF-05-WB'> :>> actuatorErrorDetection {
-            action <'FN-12'> checkThrottleActuatorDeviation {
-                doc
-                /* check throttle regulator, clamping and output stage by commanded vs. fed-back position. Rule is tbd. */
-                in throttleCommand : ThrottleControlCommand;
-                in throttleFeedback : ThrottlePositionFeedback;
-                out throttleActuatorFaulty : Boolean;
-            }
-            action <'FN-13'> checkFuelQuantityPlausibility {
-                doc
-                /* check fuel quantity by plausibility of engine sensor data. Rule is tbd. */
-                in engineSensor : EngineSensorData;
-                out fuelQuantityFaulty : Boolean;
-            }
-            action <'FN-14'> enforceIrreversibleIco {
-                doc
-                /* on confirmed actuator error enforce irreversible ICO and flag actuatorFaultConfirmed (SUD-L2-06, EGAS-e109, e165, e488-e493). */
-                in throttleActuatorFaulty : Boolean;
-                in fuelQuantityFaulty : Boolean;
-                out icoRequest : InjectionCutOffRequest;
-                out actuatorFaultConfirmed : Boolean;
-            }
-            bind throttleCommand = checkThrottleActuatorDeviation.throttleCommand;
-            bind throttleFeedback = checkThrottleActuatorDeviation.throttleFeedback;
-            bind engineSensor = checkFuelQuantityPlausibility.engineSensor;
-            flow
-                checkThrottleActuatorDeviation.throttleActuatorFaulty
-                to enforceIrreversibleIco.throttleActuatorFaulty;
-            flow
-                checkFuelQuantityPlausibility.fuelQuantityFaulty
-                to enforceIrreversibleIco.fuelQuantityFaulty;
-            bind enforceIrreversibleIco.icoRequest = icoRequest;
-            bind enforceIrreversibleIco.actuatorFaultConfirmed = actuatorFaultConfirmed;
-        }
-    }
-
-    // =====================================================================
-    // Group 2 Wb: nominal control and arbitration (UF-06~07)
-    // =====================================================================
-    action def <'UF-G2-WB'> NominalControlWb :> NominalControlFunctions {
-        action <'UF-06-WB'> :>> torqueArbitration {
-            action <'FN-15'> normalizePedalVotes {
-                doc
-                /* normalize PVS2 and derive driver torque demand as min(PVS1, PVS2) (EGAS-e195, e196). */
-                in pedalPosition : AccelerationPedalPosition;
-                out driverTorqueRequest : TorqueDemand;
-            }
-            action <'FN-16'> detectSimultaneousBrakeAccel {
-                doc
-                /* judge simultaneous brake and accelerator actuation while driving, order-independent (EGAS-e197-e199, SYSR-10). */
-                in pedalPosition : AccelerationPedalPosition;
-                in brakePosition : BrakePedalPosition;
-                out brakeOverrideActive : Boolean;
-            }
-            action <'FN-17'> arbitrateExternalIntervention {
-                doc
-                /* apply validated external deceleration request to driver demand and restore on release. */
-                in driverTorqueRequest : TorqueDemand;
-                in validatedTorqueRequest : TorqueInterventionRequest [0..1];
-                out interventionAdjustedDemand : TorqueDemand;
-            }
-            action <'FN-18'> resolveFinalTorqueDemand {
-                doc
-                /* resolve final torque demand by priority (brakeOverride > externalIntervention > driverDemand, SYSR-11) and broadcast modeChannel. */
-                in interventionAdjustedDemand : TorqueDemand;
-                in brakeOverrideActive : Boolean;
-                in validatedTorqueRequest : TorqueInterventionRequest [0..1];
-                out demand : TorqueDemand;
-                out modeChannel : ModeChannel;
-            }
-            bind pedalPosition = normalizePedalVotes.pedalPosition;
-            bind pedalPosition = detectSimultaneousBrakeAccel.pedalPosition;
-            bind brakePosition = detectSimultaneousBrakeAccel.brakePosition;
-            flow
-                normalizePedalVotes.driverTorqueRequest
-                to arbitrateExternalIntervention.driverTorqueRequest;
-            bind validatedTorqueRequest = arbitrateExternalIntervention.validatedTorqueRequest;
-            flow
-                arbitrateExternalIntervention.interventionAdjustedDemand
-                to resolveFinalTorqueDemand.interventionAdjustedDemand;
-            flow
-                detectSimultaneousBrakeAccel.brakeOverrideActive
-                to resolveFinalTorqueDemand.brakeOverrideActive;
-            bind validatedTorqueRequest = resolveFinalTorqueDemand.validatedTorqueRequest;
-            bind resolveFinalTorqueDemand.demand = demand;
-            bind resolveFinalTorqueDemand.modeChannel = modeChannel;
-        }
-
-        action <'UF-07-WB'> :>> limpHomeTorqueLimit {
-            action <'FN-19'> evaluateLimpHomeCondition {
-                doc
-                /* decide from pedalFault and modeChannel whether limp-home limit applies. */
-                in pedalFault : PedalFaultStatus;
-                in modeChannel : ModeChannel;
-                out limpHomeActive : Boolean;
-            }
-            action <'FN-20'> limitTorqueDemand {
-                doc
-                /* limit torque demand to catalog entry limpHomeTorqueLimit while limp-home applies. */
-                in limpHomeActive : Boolean;
-                in demand : TorqueDemand;
-                out limitedDemand : TorqueDemand;
-            }
-            bind pedalFault = evaluateLimpHomeCondition.pedalFault;
-            bind modeChannel = evaluateLimpHomeCondition.modeChannel;
-            flow evaluateLimpHomeCondition.limpHomeActive to limitTorqueDemand.limpHomeActive;
-            bind demand = limitTorqueDemand.demand;
-            bind limitTorqueDemand.limitedDemand = limitedDemand;
-        }
-    }
-
-    // =====================================================================
-    // Group 3 Wb: L2 functional monitoring and safe-state enforcement (UF-08~13)
-    // =====================================================================
-    action def <'UF-G3-WB'> L2SafetyMonitoringWb :> L2SafetyMonitoringFunctions {
-        action <'UF-08-WB'> :>> torqueComparison {
-            action <'FN-21'> derivePermissibleTorque {
-                doc
-                /* derive permissible torque from driver pedal position (SUD-L2-01). */
-                in pedalPosition : AccelerationPedalPosition;
                 out permissibleTorque : TorqueQuantity;
             }
-            action <'FN-22'> estimateActualTorque {
+
+            action <'FN-02'> estimateActualTorque {
                 doc
-                /* estimate actual engine torque from engine sensor data (SUD-L2-01). */
+                /* FN-02: estimate the actual engine torque from the engine sensor data. */
                 in engineSensor : EngineSensorData;
                 out actualTorque : TorqueQuantity;
             }
-            action <'FN-23'> compareTorque {
+
+            action <'FN-03'> compareTorque {
                 doc
-                /* compare actual torque with permissible torque and set excessFlag (SUD-L2-01, EGAS-e110, e127, e439-e441). */
+                /* FN-03: compare the actual torque with the permissible torque and set
+                 * the excess flag.
+                 */
                 in permissibleTorque : TorqueQuantity;
                 in actualTorque : TorqueQuantity;
                 out excessFlag : TorqueExcessFlag;
             }
+
             bind pedalPosition = derivePermissibleTorque.pedalPosition;
+            bind cruiseControl = derivePermissibleTorque.cruiseControl;
+            bind brakePosition = derivePermissibleTorque.brakePosition;
+            bind torqueRequest = derivePermissibleTorque.torqueRequest;
             bind engineSensor = estimateActualTorque.engineSensor;
             flow derivePermissibleTorque.permissibleTorque to compareTorque.permissibleTorque;
             flow estimateActualTorque.actualTorque to compareTorque.actualTorque;
             bind compareTorque.excessFlag = excessFlag;
         }
 
-        action <'UF-09-WB'> :>> excessConfirmation {
-            action <'FN-24'> confirmExcessPersistence {
+        // UF-02 White-Box Decomposition (GP-A)
+        action :>> excessConfirmation {
+            action <'FN-04'> confirmExcessPersistence {
                 doc
-                /* confirm flagged excess persists for sudConfirmationTime (SUD-L2-02). Time is tbd. */
+                /* FN-04: confirm that the flagged excess persists over the confirmation time. */
                 in excessFlag : TorqueExcessFlag;
                 out confirmedExcess : Boolean;
             }
-            action <'FN-25'> issueSafeStateRequest {
+
+            action <'FN-05'> issueSafeStateRequest {
                 doc
-                /* turn confirmed excess into safeStateRequest (SUD-L2-02). */
+                /* FN-05: turn a confirmed excess into the safe state request. */
                 in confirmedExcess : Boolean;
                 out safeStateRequest : SafeStateRequest;
             }
+
             bind excessFlag = confirmExcessPersistence.excessFlag;
             flow confirmExcessPersistence.confirmedExcess to issueSafeStateRequest.confirmedExcess;
             bind issueSafeStateRequest.safeStateRequest = safeStateRequest;
         }
 
-        action <'UF-10-WB'> :>> safeStateEnforcement {
-            action <'FN-26'> forceSafeStateDemand {
+        // UF-03 White-Box Decomposition (GP-A)
+        action :>> safeStateEnforcement {
+            action <'FN-06'> forceSafeStateDemand {
                 doc
-                /* force torque demand to safe value independent of L1 on confirmed safeStateRequest (SUD-L2-03). Value is tbd. */
-                in safeStateRequest : SafeStateRequest [0..*];
+                /* FN-06: replace the torque demand by the safe state demand on a safe
+                 * state request and forward or trigger injection cut-off escalation.
+                 */
+                in safeStateRequest : SafeStateRequest;
+                in throttleFault : ThrottleFaultStatus;
+                in injectionCutOff : InjectionCutOffRequest;
                 in demand : TorqueDemand;
                 out safeDemand : TorqueDemand;
+                out injectionCutOffOut : InjectionCutOffRequest;
             }
-            action <'FN-27'> raiseDriverWarning {
+
+            action <'FN-07'> raiseDriverWarning {
                 doc
-                /* raise driver optical warning on confirmed safeStateRequest (SUD-L2-03, EGAS-e52). */
-                in safeStateRequest : SafeStateRequest [0..*];
+                /* FN-07: raise the optical dashboard warning on a safe state request. */
+                in safeStateRequest : SafeStateRequest;
                 out warning : DashboardWarning;
             }
-            action <'FN-28'> escalateModeOnSafeState {
-                doc
-                /* escalate nominal modeChannel to torqueLimited on confirmed safeStateRequest. */
-                in safeStateRequest : SafeStateRequest [0..*];
-                in modeChannel : ModeChannel;
-                out escalatedModeChannel : ModeChannel;
-            }
+
             bind safeStateRequest = forceSafeStateDemand.safeStateRequest;
-            bind demand = forceSafeStateDemand.demand;
             bind safeStateRequest = raiseDriverWarning.safeStateRequest;
-            bind safeStateRequest = escalateModeOnSafeState.safeStateRequest;
-            bind modeChannel = escalateModeOnSafeState.modeChannel;
+            bind throttleFault = forceSafeStateDemand.throttleFault;
+            bind injectionCutOff = forceSafeStateDemand.injectionCutOff;
+            bind demand = forceSafeStateDemand.demand;
             bind forceSafeStateDemand.safeDemand = safeDemand;
+            bind forceSafeStateDemand.injectionCutOffOut = injectionCutOffOut;
             bind raiseDriverWarning.warning = warning;
-            bind escalateModeOnSafeState.escalatedModeChannel = escalatedModeChannel;
         }
 
-        action <'UF-11-WB'> :>> powerAndProgrammingMonitoring {
-            action <'FN-29'> monitorProgrammingIntegrity {
+        // UF-04 White-Box Decomposition (GP-B)
+        action :>> pedalSensorFaultDetection {
+            action <'FN-08'> comparePedalChannels {
                 doc
-                /* monitor function controller Flash/ROM/program-flow integrity (EGAS-e110, e497-e503). */
-                out programmingFaulty : Boolean;
+                /* FN-08: compare the redundant pedal channels PVS1 and PVS2 for a deviation. */
+                in pedalPosition : AccelerationPedalPosition;
+                out channelDeviated : Boolean;
             }
-            action <'FN-30'> monitorPowerSupply {
+
+            action <'FN-09'> confirmPedalFault {
                 doc
-                /* monitor power supply (boot block, reset) independently (EGAS-e110, e497-e503). */
-                out powerSupplyFaulty : Boolean;
+                /* FN-09: confirm a pedal channel deviation as a pedal sensor fault. */
+                in channelDeviated : Boolean;
+                out pedalFault : PedalFaultStatus;
             }
-            action <'FN-31'> enforceBootBlockOrShutoff {
-                doc
-                /* enforce boot block or power-stage shutoff and flag programmingOrPowerFaultConfirmed. */
-                in programmingFaulty : Boolean;
-                in powerSupplyFaulty : Boolean;
-                out faultStatus : PowerProgrammingFaultStatus;
-                out programmingOrPowerFaultConfirmed : Boolean;
-            }
-            flow
-                monitorProgrammingIntegrity.programmingFaulty
-                to enforceBootBlockOrShutoff.programmingFaulty;
-            flow
-                monitorPowerSupply.powerSupplyFaulty to enforceBootBlockOrShutoff.powerSupplyFaulty;
-            bind enforceBootBlockOrShutoff.faultStatus = faultStatus;
-            bind enforceBootBlockOrShutoff.programmingOrPowerFaultConfirmed =
-                programmingOrPowerFaultConfirmed;
+
+            bind pedalPosition = comparePedalChannels.pedalPosition;
+            flow comparePedalChannels.channelDeviated to confirmPedalFault.channelDeviated;
+            bind confirmPedalFault.pedalFault = pedalFault;
         }
 
-        action <'UF-12-WB'> :>> ignitionOffSafeEngineStop {
-            action <'FN-32'> requestIndependentEngineStop {
+        // UF-05 White-Box Decomposition (GP-B)
+        action :>> limpHomeTorqueLimit {
+            action <'FN-10'> evaluateLimpHomeCondition {
                 doc
-                /* on terminal15On turning false, independently request engine stop bypassing L1/L2 (EGAS-e110, e497, e502, e503). */
-                in ignitionSignal : IgnitionSignal;
-                out engineStopRequest : ShutOffRequest;
+                /* FN-10: decide from the pedal fault status and any overriding safe-state
+                 * request whether the limp-home torque limit applies.
+                 */
+                in pedalFault : PedalFaultStatus;
+                in safeStateRequest : SafeStateRequest;
+                out limpHomeActive : Boolean;
             }
-            bind ignitionSignal = requestIndependentEngineStop.ignitionSignal;
-            bind requestIndependentEngineStop.engineStopRequest = engineStopRequest;
-        }
 
-        action <'UF-13-WB'> :>> safeStateEscalation {
-            action <'FN-33'> escalateSafeStateMode {
+            action <'FN-11'> limitTorqueDemand {
                 doc
-                /* enforce monotonic escalation torqueLimited -> fuelCutOff -> fullCutOff. */
-                in modeChannel : ModeChannel;
-                in actuatorFaultConfirmed : Boolean;
-                in controllerFaultConfirmed : Boolean;
-                in programmingOrPowerFaultConfirmed : Boolean;
-                out escalatedModeChannel : ModeChannel;
-            }
-            action <'FN-34'> enforceIcoOnEscalation {
-                doc
-                /* force output-stage ICO whenever escalated mode reaches fuelCutOff or fullCutOff (EGAS-e531, e532). */
-                in escalatedModeChannel : ModeChannel;
-                out icoEnforced : Boolean;
-            }
-            bind modeChannel = escalateSafeStateMode.modeChannel;
-            bind actuatorFaultConfirmed = escalateSafeStateMode.actuatorFaultConfirmed;
-            bind controllerFaultConfirmed = escalateSafeStateMode.controllerFaultConfirmed;
-            bind programmingOrPowerFaultConfirmed =
-                escalateSafeStateMode.programmingOrPowerFaultConfirmed;
-            flow
-                escalateSafeStateMode.escalatedModeChannel
-                to enforceIcoOnEscalation.escalatedModeChannel;
-            bind escalateSafeStateMode.escalatedModeChannel = escalatedModeChannel;
-            bind enforceIcoOnEscalation.icoEnforced = icoEnforced;
-        }
-    }
-
-    // =====================================================================
-    // Group 4 Wb: L3 function controller monitoring (UF-14~16)
-    // =====================================================================
-    action def <'UF-G4-WB'> L3ControllerMonitoringWb :> L3ControllerMonitoringFunctions {
-        action <'UF-14-WB'> :>> controllerMonitoring {
-            action <'FN-35'> generateQnaQuestion {
-                doc
-                /* generate pseudo-random question (>= qnaQuestionCountMin kinds) within qnaCycleMax (EGAS-e117-e128, e340). */
-                out qnaQuestion : QnaQuestion;
-            }
-            action <'FN-36'> validateQnaAnswer {
-                doc
-                /* validate function controller answer and timing against asked question (EGAS-e117-e128, e369). */
-                in qnaQuestion : QnaQuestion;
-                in qnaAnswer : QnaAnswer;
-                out answerInvalid : Boolean;
-            }
-            action <'FN-37'> accumulateAsymmetricErrorCounter {
-                doc
-                /* accumulate asymmetric (fast up, slow down) error counter and flag limit exceedance (EGAS-e357). */
-                in answerInvalid : Boolean;
-                out errorCounterExceeded : Boolean;
-            }
-            action <'FN-38'> requestShutOffOrReset {
-                doc
-                /* on exceeded error counter request shut off/reset directly and flag controllerFaultConfirmed (EGAS-e111, e383). */
-                in errorCounterExceeded : Boolean;
-                out shutOffRequest : ShutOffRequest;
-                out controllerFaultConfirmed : Boolean;
-            }
-            flow generateQnaQuestion.qnaQuestion to validateQnaAnswer.qnaQuestion;
-            bind generateQnaQuestion.qnaQuestion = qnaQuestion;
-            bind qnaAnswer = validateQnaAnswer.qnaAnswer;
-            flow validateQnaAnswer.answerInvalid to accumulateAsymmetricErrorCounter.answerInvalid;
-            flow
-                accumulateAsymmetricErrorCounter.errorCounterExceeded
-                to requestShutOffOrReset.errorCounterExceeded;
-            bind requestShutOffOrReset.shutOffRequest = shutOffRequest;
-            bind requestShutOffOrReset.controllerFaultConfirmed = controllerFaultConfirmed;
-        }
-
-        action <'UF-15-WB'> :>> qnaAnswering {
-            action <'FN-39'> checkProgramFlow {
-                doc
-                /* run program-flow check (PFC) requested by question. */
-                in qnaQuestion : QnaQuestion;
-                out programFlowResult : Boolean;
-            }
-            action <'FN-40'> testFunctionalInstructionSet {
-                doc
-                /* run per-function instruction-set test requested by question. */
-                in qnaQuestion : QnaQuestion;
-                out instructionSetResult : Boolean;
-            }
-            action <'FN-41'> combinePartialResults {
-                doc
-                /* combine partial program-flow and instruction-set results into qnaAnswer. */
-                in programFlowResult : Boolean;
-                in instructionSetResult : Boolean;
-                out qnaAnswer : QnaAnswer;
-            }
-            bind qnaQuestion = checkProgramFlow.qnaQuestion;
-            bind qnaQuestion = testFunctionalInstructionSet.qnaQuestion;
-            flow checkProgramFlow.programFlowResult to combinePartialResults.programFlowResult;
-            flow
-                testFunctionalInstructionSet.instructionSetResult
-                to combinePartialResults.instructionSetResult;
-            bind combinePartialResults.qnaAnswer = qnaAnswer;
-        }
-
-        action <'UF-16-WB'> :>> startupSelfTest {
-            action <'FN-42'> testShutOffPath {
-                doc
-                /* before engine runs, test shut off path once per driving cycle (EGAS-e403). */
-                in ignitionSignal : IgnitionSignal;
-                out shutdownPathTestPassed : Boolean;
-            }
-            action <'FN-43'> testRomIntegrity {
-                doc
-                /* before engine runs, test full ROM integrity once per driving cycle (EGAS-e642). */
-                in ignitionSignal : IgnitionSignal;
-                out romIntegrityTestPassed : Boolean;
-            }
-            action <'FN-44'> gateEngineStartPermission {
-                doc
-                /* permit engine start only once both self tests pass (EGAS-e404). */
-                in shutdownPathTestPassed : Boolean;
-                in romIntegrityTestPassed : Boolean;
-                out selfTestStatus : StartupSelfTestStatus;
-            }
-            bind ignitionSignal = testShutOffPath.ignitionSignal;
-            bind ignitionSignal = testRomIntegrity.ignitionSignal;
-            flow
-                testShutOffPath.shutdownPathTestPassed
-                to gateEngineStartPermission.shutdownPathTestPassed;
-            flow
-                testRomIntegrity.romIntegrityTestPassed
-                to gateEngineStartPermission.romIntegrityTestPassed;
-            bind gateEngineStartPermission.selfTestStatus = selfTestStatus;
-        }
-    }
-
-    // =====================================================================
-    // Group 5 Wb: output actuation and shut off enforcement (UF-17)
-    // =====================================================================
-    action def <'UF-G5-WB'> OutputActuationWb :> OutputActuationFunctions {
-        action <'UF-17-WB'> :>> pedalOutputResponse {
-            action <'FN-45'> latchShutOffRequests {
-                doc
-                /* OR and latch L3 shut off and ignition-off requests, and keep outputs inhibited until startup selfTestStatus permits engine start (EGAS-e403, e404). */
-                in l3ShutOffRequest : ShutOffRequest;
-                in ignitionOffRequest : ShutOffRequest;
-                in selfTestStatus : StartupSelfTestStatus;
-                out shutOffActive : Boolean;
-            }
-            action <'FN-46'> commandThrottleAndAirFlow {
-                doc
-                /* command throttle valve and air flow, honoring icoEnforced and latched shutOffActive (currentless throttle, EGAS-e531, e532). */
+                /* FN-11: limit the torque demand while the limp home limit applies.
+                 * The limit value is the pilotAssumed catalog entry limpHomeTorqueLimit.
+                 */
+                in limpHomeActive : Boolean;
                 in demand : TorqueDemand;
-                in modeChannel : ModeChannel;
-                in icoEnforced : Boolean;
-                in shutOffActive : Boolean;
-                out throttleCommand : ThrottleControlCommand;
-                out airFlow : IntakeAirFlow;
+                out limitedDemand : TorqueDemand;
             }
-            action <'FN-47'> commandFuelAndIgnition {
+
+            bind pedalFault = evaluateLimpHomeCondition.pedalFault;
+            bind safeStateRequest = evaluateLimpHomeCondition.safeStateRequest;
+            flow evaluateLimpHomeCondition.limpHomeActive to limitTorqueDemand.limpHomeActive;
+            bind demand = limitTorqueDemand.demand;
+            bind limitTorqueDemand.limitedDemand = limitedDemand;
+        }
+
+        // UF-06 White-Box Decomposition (L1 Torque Arbitration)
+        action :>> torqueArbitration {
+            action <'FN-15'> interpretDriverAndCruiseRequest {
                 doc
-                /* command fuel injection and ignition, applying L1 icoRequest, icoEnforced and latched shutOffActive. */
+                /* FN-15: translate driver accelerator pedal and cruise control inputs
+                 * into a propulsion torque demand, accounting for pedal sensor faults.
+                 */
+                in pedalPosition : AccelerationPedalPosition;
+                in cruiseControl : CruiseControlRequest;
+                in pedalFault : PedalFaultStatus;
+                out propulsionDemand : TorqueDemand;
+            }
+
+            action <'FN-16'> filterExternalIntervention {
+                doc
+                /* FN-16: validate external ECU torque intervention requests and suppress
+                 * unplausible or faulty external requests (SYSR-12, SYSR-13).
+                 */
+                in torqueRequest : TorqueInterventionRequest;
+                in externalRequestFault : ExternalRequestFaultStatus;
+                out validatedIntervention : TorqueInterventionRequest;
+            }
+
+            action <'FN-17'> arbitrateTorquePriority {
+                doc
+                /* FN-17: arbitrate propulsion demand, validated external intervention,
+                 * brake override, and safe-state request with strict safety priority
+                 * (SYSR-10, SYSR-11, SYSR-15).
+                 */
+                in propulsionDemand : TorqueDemand;
+                in validatedIntervention : TorqueInterventionRequest;
+                in brakePosition : BrakePedalPosition;
+                in safeStateRequest : SafeStateRequest;
+                out demand : TorqueDemand;
+            }
+
+            bind pedalPosition = interpretDriverAndCruiseRequest.pedalPosition;
+            bind cruiseControl = interpretDriverAndCruiseRequest.cruiseControl;
+            bind pedalFault = interpretDriverAndCruiseRequest.pedalFault;
+            bind torqueRequest = filterExternalIntervention.torqueRequest;
+            bind externalRequestFault = filterExternalIntervention.externalRequestFault;
+            bind brakePosition = arbitrateTorquePriority.brakePosition;
+            bind safeStateRequest = arbitrateTorquePriority.safeStateRequest;
+            flow
+                interpretDriverAndCruiseRequest.propulsionDemand
+                to arbitrateTorquePriority.propulsionDemand;
+            flow
+                filterExternalIntervention.validatedIntervention
+                to arbitrateTorquePriority.validatedIntervention;
+            bind arbitrateTorquePriority.demand = demand;
+        }
+
+        // UF-07 White-Box Decomposition (L2 Output & Shut-Off Actuation)
+        action :>> pedalOutputResponse {
+            action <'FN-18'> controlThrottleCommandPath {
+                doc
+                /* FN-18: compute throttle control command from the safe torque demand
+                 * and engine sensor feedback; disable throttle power stage on latched
+                 * L3 shut-off request (SYSR-14, SYSR-15).
+                 */
                 in demand : TorqueDemand;
                 in engineSensor : EngineSensorData;
-                in icoRequest : InjectionCutOffRequest;
-                in icoEnforced : Boolean;
-                in shutOffActive : Boolean;
+                in shutOffRequest : ShutOffRequest;
+                out throttleCommand : ThrottleControlCommand;
+            }
+
+            action <'FN-19'> controlFuelAndShutOffPath {
+                doc
+                /* FN-19: compute fuel and ignition commands from the safe torque demand
+                 * and engine sensor feedback; enforce injection cut-off escalation
+                 * (SYSR-21), ignition-off safe engine stop (SYSR-19), and latched L3
+                 * shut-off (SYSR-04, SYSR-20).
+                 */
+                in demand : TorqueDemand;
+                in engineSensor : EngineSensorData;
+                in injectionCutOff : InjectionCutOffRequest;
+                in shutOffRequest : ShutOffRequest;
                 out fuelCommand : FuelIgnitionCommand;
             }
-            bind l3ShutOffRequest = latchShutOffRequests.l3ShutOffRequest;
-            bind ignitionOffRequest = latchShutOffRequests.ignitionOffRequest;
-            bind selfTestStatus = latchShutOffRequests.selfTestStatus;
-            bind demand = commandThrottleAndAirFlow.demand;
-            bind modeChannel = commandThrottleAndAirFlow.modeChannel;
-            bind icoEnforced = commandThrottleAndAirFlow.icoEnforced;
-            flow latchShutOffRequests.shutOffActive to commandThrottleAndAirFlow.shutOffActive;
-            bind demand = commandFuelAndIgnition.demand;
-            bind engineSensor = commandFuelAndIgnition.engineSensor;
-            bind icoRequest = commandFuelAndIgnition.icoRequest;
-            bind icoEnforced = commandFuelAndIgnition.icoEnforced;
-            flow latchShutOffRequests.shutOffActive to commandFuelAndIgnition.shutOffActive;
-            bind commandThrottleAndAirFlow.throttleCommand = throttleCommand;
-            bind commandThrottleAndAirFlow.airFlow = airFlow;
-            bind commandFuelAndIgnition.fuelCommand = fuelCommand;
-        }
-    }
 
-    // =====================================================================
-    // Top-level white-box hierarchy (inherits all FBB boundary binds & flows)
-    // =====================================================================
-    action def <'UF-SYS-WB'> EgasUserFunctionsWb :> EgasUserFunctions {
-        action :>> sensorFaultDiagnosis : SensorFaultDiagnosisWb;
-        action :>> nominalControl : NominalControlWb;
-        action :>> l2SafetyMonitoring : L2SafetyMonitoringWb;
-        action :>> l3ControllerMonitoring : L3ControllerMonitoringWb;
-        action :>> outputActuation : OutputActuationWb;
+            bind demand = controlThrottleCommandPath.demand;
+            bind engineSensor = controlThrottleCommandPath.engineSensor;
+            bind shutOffRequest = controlThrottleCommandPath.shutOffRequest;
+            bind demand = controlFuelAndShutOffPath.demand;
+            bind engineSensor = controlFuelAndShutOffPath.engineSensor;
+            bind injectionCutOff = controlFuelAndShutOffPath.injectionCutOff;
+            bind shutOffRequest = controlFuelAndShutOffPath.shutOffRequest;
+            bind controlThrottleCommandPath.throttleCommand = throttleCommand;
+            bind controlFuelAndShutOffPath.fuelCommand = fuelCommand;
+        }
+
+        // UF-08 White-Box Decomposition (L3 Independent Controller Monitoring)
+        action :>> controllerMonitoring {
+            action <'FN-12'> checkQnaAnswer {
+                doc
+                /* FN-12: send a question to the function controller and check its answer.
+                 * The cycle and the question count are the EGAS catalog entries qnaCycleMax
+                 * and qnaQuestionCountMin (SYSR-04).
+                 */
+                in qnaAnswer : QnaAnswer;
+                out qnaQuestion : QnaQuestion;
+                out answerWrong : Boolean;
+            }
+
+            action <'FN-24'> monitorPowerAndProgramIntegrity {
+                doc
+                /* FN-24: monitor ECU power-supply bounds and program-flow / memory
+                 * integrity independently of the function controller (SYSR-20).
+                 */
+                out integrityFault : Boolean;
+            }
+
+            action <'FN-13'> requestShutOff {
+                doc
+                /* FN-13: request the latched shut off when either the Q&A wrong-answer
+                 * threshold is reached or a power/programming integrity fault occurs
+                 * (OI-24; SYSR-04, SYSR-20).
+                 */
+                in answerWrong : Boolean;
+                in integrityFault : Boolean;
+                out shutOffRequest : ShutOffRequest;
+            }
+
+            bind qnaAnswer = checkQnaAnswer.qnaAnswer;
+            bind checkQnaAnswer.qnaQuestion = qnaQuestion;
+            flow checkQnaAnswer.answerWrong to requestShutOff.answerWrong;
+            flow monitorPowerAndProgramIntegrity.integrityFault to requestShutOff.integrityFault;
+            bind requestShutOff.shutOffRequest = shutOffRequest;
+        }
+
+        // UF-09 White-Box Decomposition (L3_SW Q&A Responder)
+        action :>> qnaAnswering {
+            action <'FN-20'> computeQnaResponse {
+                doc
+                /* FN-20: compute and return the L3_SW diagnostic response to each Q&A
+                 * challenge issued by independent L3 controller monitoring (UF-08).
+                 */
+                in qnaQuestion : QnaQuestion;
+                out qnaAnswer : QnaAnswer;
+            }
+
+            bind qnaQuestion = computeQnaResponse.qnaQuestion;
+            bind computeQnaResponse.qnaAnswer = qnaAnswer;
+        }
+
+        // UF-10 White-Box Decomposition (Throttle Sensor Plausibility)
+        action :>> throttleSensorFaultDetection {
+            action <'FN-14'> checkThrottleSensor {
+                doc
+                /* FN-14: check redundant throttle position sensor channels (TPS1/TPS2)
+                 * for plausibility against engine sensor data; report throttle fault
+                 * status and safe-state request on confirmed fault (SYSR-07).
+                 */
+                in engineSensor : EngineSensorData;
+                in throttleFeedback : ThrottlePositionFeedback;
+                out throttleFault : ThrottleFaultStatus;
+                out safeStateRequest : SafeStateRequest;
+            }
+
+            bind engineSensor = checkThrottleSensor.engineSensor;
+            bind throttleFeedback = checkThrottleSensor.throttleFeedback;
+            bind checkThrottleSensor.throttleFault = throttleFault;
+            bind checkThrottleSensor.safeStateRequest = safeStateRequest;
+        }
+
+        // UF-11 White-Box Decomposition (External Torque Request Protection)
+        action :>> externalTorqueRequestProtection {
+            action <'FN-21'> validateExternalTorqueRequest {
+                doc
+                /* FN-21: check external torque intervention and cruise requests for
+                 * message integrity, bounds, and plausibility; flag external request
+                 * faults and issue a safe-state request on violation (SYSR-08, FSR-04).
+                 */
+                in torqueRequest : TorqueInterventionRequest;
+                in cruiseControl : CruiseControlRequest;
+                out externalRequestFault : ExternalRequestFaultStatus;
+                out safeStateRequest : SafeStateRequest;
+            }
+
+            bind torqueRequest = validateExternalTorqueRequest.torqueRequest;
+            bind cruiseControl = validateExternalTorqueRequest.cruiseControl;
+            bind validateExternalTorqueRequest.externalRequestFault = externalRequestFault;
+            bind validateExternalTorqueRequest.safeStateRequest = safeStateRequest;
+        }
+
+        // UF-12 White-Box Decomposition (Actuator Error Detection & ICO)
+        action :>> actuatorErrorDetection {
+            action <'FN-22'> detectThrottleAndFuelActuatorError {
+                doc
+                /* FN-22: detect throttle regulator, stuck/clamped throttle, output-stage,
+                 * or fuel-quantity actuator deviations by comparing commanded throttle
+                 * position against TPS feedback and engine sensor data; trigger injection
+                 * cut-off (ICO) and safe-state escalation (SYSR-09, FSR-05).
+                 */
+                in throttleCommand : ThrottleControlCommand;
+                in throttleFeedback : ThrottlePositionFeedback;
+                in engineSensor : EngineSensorData;
+                out injectionCutOff : InjectionCutOffRequest;
+                out safeStateRequest : SafeStateRequest;
+            }
+
+            bind throttleCommand = detectThrottleAndFuelActuatorError.throttleCommand;
+            bind throttleFeedback = detectThrottleAndFuelActuatorError.throttleFeedback;
+            bind engineSensor = detectThrottleAndFuelActuatorError.engineSensor;
+            bind detectThrottleAndFuelActuatorError.injectionCutOff = injectionCutOff;
+            bind detectThrottleAndFuelActuatorError.safeStateRequest = safeStateRequest;
+        }
+
+        // UF-13 White-Box Decomposition (Brake & Cruise Sensor Fault Detection)
+        action :>> brakeAndCruiseSensorFaultDetection {
+            action <'FN-23'> checkBrakeAndCruisePlausibility {
+                doc
+                /* FN-23: monitor brake pedal/switch signals and cruise control lever
+                 * signals for range and cross-channel plausibility; request safe state
+                 * on confirmed sensor fault (SYSR-18, FSR-03).
+                 */
+                in brakePosition : BrakePedalPosition;
+                in cruiseControl : CruiseControlRequest;
+                out safeStateRequest : SafeStateRequest;
+            }
+
+            bind brakePosition = checkBrakeAndCruisePlausibility.brakePosition;
+            bind cruiseControl = checkBrakeAndCruisePlausibility.cruiseControl;
+            bind checkBrakeAndCruisePlausibility.safeStateRequest = safeStateRequest;
+        }
+
+        // UF-14 White-Box Decomposition (Pedal Sensing Subsystem)
+        action :>> pedalSensing {
+            action <'FN-25'> acquireDualPedalChannels {
+                doc
+                /* FN-25: convert driver mechanical pedal actuation into two independent,
+                 * plausibilizable pedal position channels (PVS1, PVS2) (SYSR-16, FSR-01).
+                 */
+                in driverPedal : DriverPedalActuation;
+                out pedalPosition : AccelerationPedalPosition;
+            }
+
+            bind driverPedal = acquireDualPedalChannels.driverPedal;
+            bind acquireDualPedalChannels.pedalPosition = pedalPosition;
+        }
+
+        // UF-15 White-Box Decomposition (Throttle Actuation & Sensing Subsystem)
+        action :>> throttleActuationAndSensing {
+            action <'FN-26'> actuateThrottleAndAcquireFeedback {
+                doc
+                /* FN-26: position the throttle plate per the ECU throttle control command
+                 * to regulate intake air flow, and measure dual-channel throttle position
+                 * feedback (TPS1, TPS2) (SYSR-17, FSR-02).
+                 */
+                in throttleCommand : ThrottleControlCommand;
+                out airFlow : IntakeAirFlow;
+                out throttleFeedback : ThrottlePositionFeedback;
+            }
+
+            bind throttleCommand = actuateThrottleAndAcquireFeedback.throttleCommand;
+            bind actuateThrottleAndAcquireFeedback.airFlow = airFlow;
+            bind actuateThrottleAndAcquireFeedback.throttleFeedback = throttleFeedback;
+        }
     }
 
     action egasUfWb : EgasUserFunctionsWb;
-
-    // =====================================================================
-    // Layer 1 SUD traceability: 04_2 EgasArch_Sysr_L2Monitor (SUD-L2-01~06).
-    // =====================================================================
-    #refinement dependency wbRefinesSudL201
-        from egasUfWb::l2SafetyMonitoring::torqueComparison
-        to sudTorqueComparison;
-
-    #refinement dependency wbRefinesSudL202
-        from egasUfWb::l2SafetyMonitoring::excessConfirmation
-        to sudExcessConfirmation;
-
-    #refinement dependency wbRefinesSudL203
-        from egasUfWb::l2SafetyMonitoring::safeStateEnforcement
-        to sudSafeStateEnforcement;
-
-    #refinement dependency wbRefinesSudL204
-        from egasUfWb::sensorFaultDiagnosis::throttleSensorFaultDetection
-        to sudThrottleSensorFaultDetection;
-
-    #refinement dependency wbRefinesSudL205
-        from egasUfWb::sensorFaultDiagnosis::externalTorqueRequestProtection
-        to sudExternalTorqueRequestProtection;
-
-    #refinement dependency wbRefinesSudL206
-        from egasUfWb::sensorFaultDiagnosis::actuatorErrorDetection
-        to sudActuatorErrorDetection;
 } // package EgasArch_Fwb_Function
 

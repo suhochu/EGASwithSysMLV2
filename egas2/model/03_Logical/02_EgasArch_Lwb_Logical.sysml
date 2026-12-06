@@ -617,6 +617,7 @@ package EgasArch_Lwb_Logical {
         ref :>> channels = logicalEgasWb.ecu.pedalFaultChannel;
         ref state :>> targetSafeState [1] : TorqueLimited;
         @SafetyMechanism {
+            smId = "LSM-01";
             kind = MechanismKind::plausibility;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::logicalChain;
@@ -650,6 +651,7 @@ package EgasArch_Lwb_Logical {
         :>> fdtiBudget = p1Fdti;
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
+            smId = "LSM-02";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::logicalChain;
@@ -686,6 +688,7 @@ package EgasArch_Lwb_Logical {
         :>> fdtiBudget = p1Fdti;
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
+            smId = "LSM-03";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::logicalChain;
@@ -724,6 +727,7 @@ package EgasArch_Lwb_Logical {
         :>> fdtiBudget = p1Fdti;
         :>> frtiBudget = p1Frti;
         @SafetyMechanism {
+            smId = "LSM-04";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::logicalChain;
@@ -754,6 +758,7 @@ package EgasArch_Lwb_Logical {
         :>> fdtiBudget = l3Fdti;
         :>> frtiBudget = l3Frti;
         @SafetyMechanism {
+            smId = "LSM-05";
             kind = MechanismKind::questionAnswer;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::logicalChain;

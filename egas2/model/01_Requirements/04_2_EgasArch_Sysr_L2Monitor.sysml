@@ -4,7 +4,6 @@ package EgasArch_Sysr_L2Monitor {
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Enums::*;
     private import EgasArch_Common_Metadata::*;
-    private import EgasArch_Common_Catalog_SafetyTargets::sg01Asil;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
     private import EgasArch_Ctx_Context::EngineControlUnit;
     private import EgasArch_Ctx_Context::TorqueLimited;
@@ -43,7 +42,7 @@ package EgasArch_Sysr_L2Monitor {
 
         @SafetyRequirementData {
             level = SafetyRequirementLevel::TSR;
-            asil = sg01Asil;
+            asil = AsilLevel::B;
             asilOrigin = AsilOrigin::inherited;
         }
         @AbstractionLayer { layer = 1; }

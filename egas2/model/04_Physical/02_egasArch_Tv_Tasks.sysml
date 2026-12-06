@@ -79,6 +79,15 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 10 [milli * s];
         :>> priority = 2;
         ref part :>> scheduler = mcuScheduler;
+        @SafetyMechanism {
+            smId = "SM-TK-01";
+            kind = MechanismKind::plausibility;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L1;
+            targetFaults = FaultModeKind::pvsChannelDeviation;
+        }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
             rationale =
@@ -96,6 +105,18 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 10 [milli * s];
         :>> priority = 3;
         ref part :>> scheduler = mcuScheduler;
+        @SafetyMechanism {
+            smId = "SM-TK-02";
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::torqueExcess, FaultModeKind::tpsPlausibilityDrift,
+                FaultModeKind::throttleActuatorStuck, FaultModeKind::externalCanFault,
+            );
+        }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
             rationale = "10 ms L2 monitoring cycle with higher priority than L1 control.";
@@ -112,6 +133,18 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 10 [milli * s];
         :>> priority = 4;
         ref part :>> scheduler = mcuScheduler;
+        @SafetyMechanism {
+            smId = "SM-TK-03";
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::reaction;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::torqueExcess, FaultModeKind::tpsPlausibilityDrift,
+                FaultModeKind::throttleActuatorStuck, FaultModeKind::externalCanFault,
+            );
+        }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
             rationale =
@@ -129,7 +162,16 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 40 [milli * s];
         :>> priority = 1;
         ref part :>> scheduler = l3AsicScheduler;
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
+        @SafetyMechanism {
+            smId = "SM-TK-04";
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369",); }
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
             rationale =
