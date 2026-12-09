@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Sensmetry, UAB. All Rights Reserved.
-// Version 0.11.0
+// Version 1.0
 library package <SV> SysideViews {
     public import NavigationSteps::*;
     public import TableViewDefinitions::*;
@@ -12,16 +12,26 @@ library package <SV> SysideViews {
          */
         baseViewElement [0..*] {
             doc
-            /* This is a Syside-specific element that represents the exposed elements after the filtering
-             * (in a `HierarchicalTableView`, the definition of each tree row).
-             * Used for relative navigation steps in table view columns.
+            /* This is a Syside-specific element that represents the exposed elements that survived the
+             * SysML filters as well as `ContentView` custom flags. Used for relative navigation steps in table view columns.
              *
              * Note that it is exclusive to Syside Grid Views and has no semantic meaning in the model.
              */
         }
-        attribute includeReferenceElements default false;
-        attribute includeAbstractElements default false;
-        attribute exposeFeaturesAndHeritage default false;
+        attribute includeReferenceElements default false {
+            doc
+            /* Flag for controlling the appearance of reference elements and their subtrees. */
+        }
+        attribute includeAbstractElements default false {
+            doc
+            /* Flag for controlling the appearance of abstract elements and their subtrees. */
+        }
+        attribute recursiveFeatureExpose default true {
+            doc
+            /* Flag for walking the features of recursively exposed elements (`expose Pkg::**`),
+             * owned and inherited, at every depth rather than SysML's one inherited layer.
+             */
+        }
     }
 
     package <TVD> TableViewDefinitions {
@@ -54,6 +64,19 @@ library package <SV> SysideViews {
             qualifiedName {
                 doc
                 /* The qualified name of the element. */
+            }
+            combinedName {
+                doc
+                /* The short name and name of the element as `<shortName> name`.
+                 * Either part is left out when the element has none.
+                 */
+            }
+            combinedDeclaredName {
+                doc
+                /* The declared short name and declared name of the element as
+                 * `<declaredShortName> declaredName`, exactly as the textual notation
+                 * writes them. Either part is left out when it is not declared.
+                 */
             }
             featureValue {
                 doc
@@ -149,8 +172,18 @@ library package <SV> SysideViews {
         }
 
         view def <HTV> HierarchicalTableView :> TableView {
-            filter as SysML::Definition istype SysML::Definition;
-            attribute :>> exposeFeaturesAndHeritage = true;
+            doc
+            /* Shows its single expose as a feature tree (owned and inherited):
+             *
+             *     expose Car;          // one row: Car
+             *     expose Car::*;       // one level: Car's members
+             *     expose Car::**;      // Car and its feature tree
+             *     expose Car::*::**;   // the trees beneath Car, no Car row
+             *
+             * `filter` and the include flags judge every row; a row that fails
+             * is pruned with its subtree.
+             */
+            attribute :>> recursiveFeatureExpose = true;
             attribute defaultCollapse default true;
             view hierarchicalColumn :> columnViews {
                 doc
@@ -203,14 +236,44 @@ library package <SV> SysideViews {
             enum name;
             enum shortName;
             enum qualifiedName;
+            enum combinedName {
+                doc
+                /* The short name and name of the element as `<shortName> name`. */
+            }
+            enum combinedDeclaredName {
+                doc
+                /* `<declaredShortName> declaredName`, exactly as the textual notation
+                 * writes them. An element that declares neither shows its qualified name.
+                 */
+            }
         }
         view def <MV> MatrixView {
+            doc
+            /* Rows and columns are the features (or definitions) their views expose
+             * and filter, exactly as a flat table does. A cell is a relationship
+             * element from `cellView` whose ends match a row and a column by element.
+             *
+             * With `isEditable = true` the matrix also writes: `cellView`'s `filter`
+             * must admit exactly one of the six writable shapes (connection,
+             * allocation, requirement derivation — each as a usage or as a
+             * definition), and that shape is what a cell edit creates. A matrix
+             * writing usages exposes exactly one Type in `cellView`, the context the
+             * connectors are written into.
+             */
+            attribute isEditable default false;
             view rowView : ContentView [1] {
                 doc
                 /* Inside this view use `expose` and `filter` to specify what you want to see
                  * as rows in the matrix.
                  */
                 attribute representation : Rep default Rep::name;
+                attribute representDefinition default false {
+                    doc
+                    /* Show the representation of the definition typing the row's
+                     * feature instead of the feature's own, when exactly one typing
+                     * definition exists. Display only.
+                     */
+                }
             }
             view columnView : ContentView [1] {
                 doc
@@ -218,61 +281,39 @@ library package <SV> SysideViews {
                  * as columns in the matrix.
                  */
                 attribute representation : Rep default Rep::name;
+                attribute representDefinition default false {
+                    doc
+                    /* Show the representation of the definition typing the column's
+                     * feature instead of the feature's own, when exactly one typing
+                     * definition exists. Display only.
+                     */
+                }
                 attribute verticalColumnNames default false;
             }
             view cellView : ContentView [1] {
                 doc
-                /* Inside this view use `expose`, `filter`, and `direction` to specify what you want to see
-                 * as cells in the matrix.
+                /* Inside this view use `expose` and `filter` to specify which
+                 * relationship elements are cells, and `direction`,
+                 * `showWeakTraceability` and `portsAreTransparent` to say how they are
+                 * read. The filter selects cells only; it never prunes what the
+                 * expose reaches.
                  */
                 attribute :>> includeReferenceElements default true;
                 attribute direction : Dir default Dir::undirected;
-                attribute showWeakTraceability default false;
-                attribute portsAreTransparent default false {
+                attribute showWeakTraceability default false {
                     doc
-                    /* If true, connections to ports will be treated as direct connections
-                     * to the port's owner. Connections only — allocations already pair at
-                     * definition level and are unaffected.
+                    /* Marks a cell weakly when a relationship's ends are inside the row
+                     * and column elements (their owning types or chain prefixes) or, for
+                     * definition cells, specialise them.
                      */
                 }
-                filter (
-                    as SysML::ConnectionUsage hastype SysML::ConnectionUsage or
-                    as SysML::AllocationUsage hastype SysML::AllocationUsage or
-                    @ RequirementDerivation::derivation
-                );
-            }
-        }
-
-        abstract view def EditableMatrixView :> MatrixView {
-            view :>> rowView {
-                filter as SysML::Definition istype SysML::Definition;
-            }
-            view :>> columnView {
-                filter as SysML::Definition istype SysML::Definition;
-            }
-            view :>> cellView {
-                attribute :>> exposeFeaturesAndHeritage = true;
-            }
-        }
-
-        view def ConnectionMatrixView :> EditableMatrixView {
-            view :>> cellView {
-                filter (
-                    as SysML::ConnectionUsage hastype SysML::ConnectionUsage and
-                    not (@ RequirementDerivation::derivation)
-                );
-            }
-        }
-
-        view def AllocationMatrixView :> EditableMatrixView {
-            view :>> cellView {
-                filter as SysML::AllocationUsage hastype SysML::AllocationUsage;
-            }
-        }
-
-        view def RequirementMatrixView :> EditableMatrixView {
-            view :>> cellView {
-                filter @ RequirementDerivation::derivation;
+                attribute portsAreTransparent default false {
+                    doc
+                    /* If true, a connection end that is a port is folded onto what the
+                     * connector reaches it through: its chain prefix (`a.p1` → `a`), or
+                     * the connector's owning type for a bare end. Connection usages only.
+                     */
+                }
             }
         }
     } // package <MVD> MatrixViewDefinitions
@@ -451,22 +492,58 @@ library package <SV> SysideViews {
 
         calc def Subject :> Single {
             doc
-            /* The subject of the requirement.
+            /* The subject the requirement or case declares, or inherits as a
+             * feature. A subject implied by the owner (a subrequirement, `verify`,
+             * objective or included use case without its own `subject`) is
+             * not inherited; declare the subject to show it.
              *
-             * **Applicable to:** SysML Requirements.
+             * **Applicable to:** SysML Requirements and Cases.
              */
             in elements [1];
             return targets [0..1];
         }
 
-        calc def UsageHTV :> Single {
+        abstract calc def Actors :> Step {
             doc
-            /* The usage feature through which the hierarchy reached this row.
-             * A hierarchical table's tree is walked over usages and each row
-             * shows the definition typing one; this step navigates to that
-             * usage itself.
+            /* The actors of the requirement or case, own and inherited, in
+             * declaration order.
              *
-             * **Applicable to:** Hierarchical Table View `baseViewElement`.
+             * **Applicable to:** SysML Requirements and Cases.
+             */
+            in elements [1];
+            return targets [0..*];
+        }
+        calc def ActorsList :> Actors, List;
+        calc def ActorsFan :> Actors, FanOut;
+        calc def ActorsFirst :> Actors, First {
+            in elements [1];
+            return targets [0..1];
+        }
+
+        abstract calc def Stakeholders :> Step {
+            doc
+            /* The stakeholders of the requirement, own and inherited, in
+             * declaration order. Only the stakeholders a viewpoint declares
+             * itself, not those of the concerns it frames.
+             *
+             * **Applicable to:** SysML Requirements.
+             */
+            in elements [1];
+            return targets [0..*];
+        }
+        calc def StakeholdersList :> Stakeholders, List;
+        calc def StakeholdersFan :> Stakeholders, FanOut;
+        calc def StakeholdersFirst :> Stakeholders, First {
+            in elements [1];
+            return targets [0..1];
+        }
+
+        calc def Objective :> Single {
+            doc
+            /* The objective the case declares itself. An inherited objective
+             * is a plain requirement of the case.
+             *
+             * **Applicable to:** SysML Cases.
              */
             in elements [1];
             return targets [0..1];

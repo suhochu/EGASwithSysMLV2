@@ -41,10 +41,19 @@ package EgasArch_Tv_Hardware {
     }
 
     // Physical Hardware Interface Ports
-    port def PhysicalBusPort;
-    port def AnalogLinePort;
-    port def PowerDrivePort;
-    port def DiscreteShutOffPort;
+    port def PhysicalBusPort {
+        out item txFrame;
+        in item rxFrame;
+    }
+    port def AnalogLinePort {
+        out attribute analogSignal : Real;
+    }
+    port def PowerDrivePort {
+        out attribute driveSignal : Real;
+    }
+    port def DiscreteShutOffPort {
+        out attribute shutOffActive : Boolean;
+    }
 
     // =========================================================================
     // 2. Physical Communication Resources as Typed `connection def` (SPES 7.2.4/7.2.5)
@@ -94,7 +103,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end mcuEnd : PhysicalBusPort;
-        end asicEnd : PhysicalBusPort;
+        end asicEnd : ~PhysicalBusPort;
 
         @SafetyMechanism {
             smId = "SM-CH-02";
@@ -119,8 +128,8 @@ package EgasArch_Tv_Hardware {
          */
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
-        end sensorEnd : AnalogLinePort;
-        end mcuEnd : AnalogLinePort;
+        end sensorEnd;
+        end mcuEnd : ~AnalogLinePort;
 
         @SafetyMechanism {
             smId = "SM-CH-03";
@@ -147,7 +156,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end sourceEnd : DiscreteShutOffPort;
-        end targetEnd : DiscreteShutOffPort;
+        end targetEnd : ~DiscreteShutOffPort;
 
         @SafetyMechanism {
             smId = "SM-CH-04";
@@ -176,7 +185,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end driverEnd : PowerDrivePort;
-        end loadEnd : PowerDrivePort;
+        end loadEnd : ~PowerDrivePort;
 
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
@@ -199,9 +208,9 @@ package EgasArch_Tv_Hardware {
         attribute hasMpuProtection : Boolean = true;
         attribute hasDualAdcChannels : Boolean = true;
 
-        port pvsAnalogIn : AnalogLinePort;
-        port tpsAnalogIn : AnalogLinePort;
-        port engineSensorIn : AnalogLinePort;
+        port pvsAnalogIn : ~AnalogLinePort;
+        port tpsAnalogIn : ~AnalogLinePort;
+        port engineSensorIn : ~AnalogLinePort;
         port canInterface : PhysicalBusPort;
         port spiQnaPort : PhysicalBusPort;
         port powerStageCtrlOut : PowerDrivePort;
@@ -235,7 +244,7 @@ package EgasArch_Tv_Hardware {
         :>> asilCapability = AsilLevel::B;
         attribute monitorsMcuPowerAndReset : Boolean = true;
 
-        port spiQnaPort : PhysicalBusPort;
+        port spiQnaPort : ~PhysicalBusPort;
         port hardwiredShutOffOut : DiscreteShutOffPort {
             @SafetyMechanism {
                 smId = "SM-PT-02";
@@ -276,9 +285,9 @@ package EgasArch_Tv_Hardware {
         attribute hasIndependentHardwareShutOff : Boolean = true;
         attribute shutOffSwitchingTime : DurationQuantity = 5 [milli * s];
 
-        port mcuCtrlIn : PowerDrivePort;
-        port l2IcoIn : DiscreteShutOffPort;
-        port l3ShutOffIn : DiscreteShutOffPort;
+        port mcuCtrlIn : ~PowerDrivePort;
+        port l2IcoIn : ~DiscreteShutOffPort;
+        port l3ShutOffIn : ~DiscreteShutOffPort;
         port throttleDriveOut : PowerDrivePort;
         port fuelInjectorOut : PowerDrivePort;
 
@@ -328,7 +337,7 @@ package EgasArch_Tv_Hardware {
         attribute channelCount : Integer = 2;
         attribute defaultMechanicalSpringReturn : Boolean = true;
 
-        port throttleDriveIn : PowerDrivePort;
+        port throttleDriveIn : ~PowerDrivePort;
         port tpsAnalogOut : AnalogLinePort;
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e77", "EGAS-e96", "EGAS-e154"); }
@@ -349,7 +358,7 @@ package EgasArch_Tv_Hardware {
          * connections (no redundant intermediate bus parts).
          */
         port vehicleCanIn : PhysicalBusPort;
-        port engineSensorIn : AnalogLinePort;
+        port engineSensorIn : ~AnalogLinePort;
         port fuelInjectorOut : PowerDrivePort;
 
         part pedalHw : PedalSensorAssemblyHw;

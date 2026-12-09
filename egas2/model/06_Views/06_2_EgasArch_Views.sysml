@@ -9,6 +9,7 @@ package EgasArch_Views {
     private import StandardViewDefinitions::*;
     private import EgasArch_Common_Metadata::SafetyMechanism;
     private import EgasArch_Viewpoints::*;
+    private import SysideViews::*;
 
     // =========================================================================
     // Views Satisfying VP-01: SPES 2020 4-Viewpoint Architecture Consistency
@@ -97,12 +98,14 @@ package EgasArch_Views {
         filter not (hastype SysML::ItemUsage);
     }
 
-    // 2) Layer-0 ECU 내부: EGAS 3-Level 아키텍처 (LC-01 ~ LC-06 + 15개 내부 채널)
+// 2) Layer-0 ECU 내부: EGAS 3-Level 아키텍처 (LC-01 ~ LC-06 + 15개 내부 채널)
     view <'VW-04-2'> logicalEcuInternalView : InterconnectionView {
         doc
         /* Layer-0 ECU Internal 3-Level Monitoring Architecture (LC-01 ~ LC-06, EGAS Fig 3). */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Lwb_Logical::LogicalEcuWbComponent::*;
+        expose EgasArch_Lwb_Logical::logicalEgasWb::ecu;
+        expose EgasArch_Lwb_Logical::logicalEgasWb::ecu::*;
+        filter not (hastype SysML::ItemUsage);
     }
 
     // 3) Layer-1 SUD-L2 내부: L2 Monitor 6개 세부 모니터링 유닛 연결
@@ -110,34 +113,57 @@ package EgasArch_Views {
         doc
         /* Layer-1 SUD-L2 Decomposition: 6 monitoring units realizing SUD-L2-01 ~ SUD-L2-06. */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Lwb_L2Monitor::L2MonitorSudComponent;
-        attribute depth = 1;
+        expose EgasArch_Lwb_L2Monitor::l2MonitorSud;
+        expose EgasArch_Lwb_L2Monitor::l2MonitorSud::*;
+        filter not (hastype SysML::ItemUsage);
+        filter not (hastype SysML::AttributeUsage);
     }
 
     view <'VW-05'> hardwareTopologyView : InterconnectionView {
         doc
         /* Physical hardware nodes (MCU, L3 ASIC, PowerStage, Pedal, Throttle) and 10 typed buses. */
         satisfy vp01_spesArchitecture;
+        expose EgasArch_Tv_Hardware::technicalEgasPlatform;
         expose EgasArch_Tv_Hardware::technicalEgasPlatform::*;
+        filter not (hastype SysML::ItemUsage);
+            //  filter not (hastype SysML::AttributeUsage);
     }
 
     // =========================================================================
     // Views Satisfying VP-02: Functional Safety Concept & Fault Ontology
     // =========================================================================
-    view <'VW-06'> safetyRequirementsTraceMatrix : GridView {
-        doc
-        /* End-to-end derivation matrix: Objectives -> Concerns -> SG-01 -> FSR-01~07 ->
-         * SYSR-01~21 -> SUD-L2-01~06.
-         */
-        satisfy vp02_functionalSafetyConcept;
-        expose EgasArch_Obj_Objective::*;
+view <'VW-06'> safetyRequirementsTraceMatrix : MVD::MatrixView {
+    doc
+    /* End-to-end derivation matrix: Concerns -> SG-01 -> FSR-01~07 -> SYSR-01~21 -> SUD-L2-01~06. */
+    satisfy vp02_functionalSafetyConcept;
+
+    // 행(상위 원본 #original): Concern, SG-01, FSR-01~07, SYSR-01~21
+    view :>> rowView {
         expose EgasArch_Needs_Concern::*;
         expose EgasArch_Safety_Goal::*;
         expose EgasArch_Shr_Fsr::*;
         expose EgasArch_Sysr_Requirement::*;
-        expose EgasArch_Sysr_L2Monitor::*;
+        filter @SysML::RequirementUsage;
     }
 
+    // 열(하위 파생 #derive): SG-01, FSR-01~07, SYSR-01~21, SUD-L2-01~06
+    view :>> columnView {
+        expose EgasArch_Safety_Goal::*;
+        expose EgasArch_Shr_Fsr::*;
+        expose EgasArch_Sysr_Requirement::*;
+        expose EgasArch_Sysr_L2Monitor::*;
+        filter @SysML::RequirementUsage;
+    }
+
+    // 셀(#derivation connection 수집 — 요구사항 내부 중첩 관계 포함을 위해 ::** 사용)
+    view :>> cellView {
+        expose EgasArch_Safety_Goal::**;
+        expose EgasArch_Shr_Fsr::**;
+        expose EgasArch_Sysr_Requirement::**;
+        expose EgasArch_Sysr_L2Monitor::**;
+        attribute :>> direction = Dir::row2col;
+    }
+}
     view <'VW-07'> faultPropagationOntologyView : GeneralView {
         doc
         /* ISO 26262-1 causal ontology view: FLT-01~06 -> ERR-01~06 -> FAIL-01~03 -> SZ-01

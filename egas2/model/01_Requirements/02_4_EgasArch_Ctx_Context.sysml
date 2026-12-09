@@ -5,10 +5,11 @@ package EgasArch_Ctx_Context {
 
     // Port Definitions (EGAS-System Boundary & Internal Interfaces)
 
-    port def TorqueMonitorPort {
-        doc
-        /* ECU 내부 감시 포트. 감시 토크 값을 노출하며 EgasContext의 외부 connect 대상이 아니다. */
-    }
+port def TorqueMonitorPort {
+    doc
+    /* ECU 내부 감시 포트. 감시 토크 값 및 초과 판정 상태를 노출하며 EgasContext의 외부 connect 대상이 아니다. */
+    out item monitorStatus : TorqueMonitorStatus;
+}
     port def DriverPedalActuationPort {
         doc
         /* Driver physical actuation -> AccelerationPedal (mechanical/human input) */

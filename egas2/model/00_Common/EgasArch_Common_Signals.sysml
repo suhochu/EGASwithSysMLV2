@@ -105,6 +105,14 @@ package EgasArch_Common_Signals {
         /* L2: result of permissible vs. actual torque comparison */
         attribute excessDetected : Boolean;
     }
+
+    item def TorqueMonitorStatus {
+    doc
+    /* L2: observable torque monitoring snapshot (permissible vs. actual torque & excess flag) */
+    attribute permissibleTorque : TorqueQuantity;
+    attribute actualTorque : TorqueQuantity;
+    attribute excessDetected : Boolean;
+}
     item def SafeStateRequest {
         doc
         /* L2: confirmed torque excess or sensor/actuator fault requesting safe state */
