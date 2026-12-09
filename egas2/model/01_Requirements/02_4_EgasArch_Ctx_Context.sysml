@@ -217,14 +217,22 @@ package EgasArch_Ctx_Context {
         part fuelSystem : FuelInjectionIgnitionSystem;
         part dashboard : DashboardHMI;
 
-        connect driver.pedalActuation to egas.driverPedalInput;
-        connect driver.brakeActuation to brake.driverInput;
-        connect brake.brakeOutput to egas.brakeInput;
-        connect ccLever.ccOutput to egas.cruiseControlInput;
-        connect externalEcu.requestOutput to egas.torqueIntervention;
-        connect engine.sensorOutput to egas.sensorInput;
-        connect egas.airIntake to engine.airInput;
-        connect egas.fuelCommand to fuelSystem.commandInput;
-        connect egas.dashboardOutput to dashboard.warningInput;
+        flow of DriverPedalActuation
+            from driver.P_pedalActuation.actuation to egas.driverPedalInput.actuation;
+        flow of DriverBrakeActuation
+            from driver.P_brakeActuation.actuation to brake.driverInput.actuation;
+        flow of BrakePedalPosition
+            from brake.brakeOutput.brakePosition to egas.brakeInput.brakePosition;
+        flow of CruiseControlRequest
+            from ccLever.ccOutput.ccRequest to egas.cruiseControlInput.ccRequest;
+        flow of TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest to egas.torqueIntervention.torqueRequest;
+        flow of EngineSensorData
+            from engine.sensorOutput.engineSensor to egas.sensorInput.engineSensor;
+        flow of IntakeAirFlow from egas.airIntake.airFlow to engine.airInput.airFlow;
+        flow of FuelIgnitionCommand
+            from egas.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+        flow of DashboardWarning
+            from egas.dashboardOutput.warning to dashboard.warningInput.warning;
     }
 } // package EgasArch_Ctx_Context

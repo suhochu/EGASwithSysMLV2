@@ -5,7 +5,7 @@ package EgasArch_Obj_Objective {
      */
     private import EgasArch_Common_Metadata::*;
     private import EgasArch_Common_Enums::*;
-
+    // Todo 여기의 이 Objective가 필요한가? Readme 에 있는 목표랑은 상충됨
     requirement def SafeTorqueObjective {
         doc
         /* EGAS torque control shall provide the requested torque without unintended acceleration. */

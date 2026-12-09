@@ -1,6 +1,5 @@
 package EgasArch_Fbb_Function {
     private import ScalarValues::Boolean;
-    private import ScalarValues::String;
     private import ModelingMetadata::*;
     private import EgasArch_Common_Enums::ValueStatusKind;
     private import EgasArch_Common_Metadata::*;
@@ -9,8 +8,8 @@ package EgasArch_Fbb_Function {
     private import EgasArch_Shr_Fsr::*;
     private import EgasArch_Beh_Behavior::*;
 
-    // activeStates references the authoritative operating states defined in
-    // EgasArch_Beh_Behavior::EgasBehavior (normalDriving.*, safeState.*).
+    // activeStates strongly references the authoritative operating states of
+    // EgasArch_Beh_Behavior::l2Behavior (zero String literals -> Reasoner-ready).
     action def <'UF-01'> TorqueComparisonFunction {
         doc
         /* UF-01: compare the actual engine torque with the permissible torque derived
@@ -23,10 +22,7 @@ package EgasArch_Fbb_Function {
         in torqueRequest : TorqueInterventionRequest;
         in engineSensor : EngineSensorData;
         out excessFlag : TorqueExcessFlag;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-02'> ExcessConfirmationFunction {
@@ -36,10 +32,7 @@ package EgasArch_Fbb_Function {
          */
         in excessFlag : TorqueExcessFlag;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-03'> SafeStateEnforcementFunction {
@@ -57,11 +50,7 @@ package EgasArch_Fbb_Function {
         out safeDemand : TorqueDemand;
         out injectionCutOffOut : InjectionCutOffRequest;
         out warning : DashboardWarning;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-04'> PedalSensorFaultDetectionFunction {
@@ -71,10 +60,7 @@ package EgasArch_Fbb_Function {
          */
         in pedalPosition : AccelerationPedalPosition;
         out pedalFault : PedalFaultStatus;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-05'> LimpHomeTorqueLimitFunction {
@@ -88,7 +74,7 @@ package EgasArch_Fbb_Function {
         in safeStateRequest : SafeStateRequest;
         in demand : TorqueDemand;
         out limitedDemand : TorqueDemand;
-        attribute activeStates : String [1..*] = "safeState.torqueLimited";
+        ref state activeStates [1..*];
     }
 
     action def <'UF-06'> TorqueArbitrationFunction {
@@ -107,11 +93,7 @@ package EgasArch_Fbb_Function {
         in externalRequestFault : ExternalRequestFaultStatus;
         in safeStateRequest : SafeStateRequest;
         out demand : TorqueDemand;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-07'> PedalOutputResponseFunction {
@@ -130,18 +112,14 @@ package EgasArch_Fbb_Function {
         out throttleCommand : ThrottleControlCommand;
         out fuelCommand : FuelIgnitionCommand;
         attribute shutOffLatched : Boolean = true {
-            @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e403", "EGAS-e404",); }
+            @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e403", "EGAS-e404"); }
             @ValueStatus {
                 status = ValueStatusKind::pilotAssumed;
                 rationale =
                     "EGAS tests the shut off path once per driving cycle (e403) and allows engine drive only after the test succeeds (e404) but gives no latch rule; the latch, its release by a new driving cycle and the Boolean default are pilot derivations, not a catalog value, and not approved (OI-24).";
             }
         }
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-08'> ControllerMonitoringFunction {
@@ -154,11 +132,7 @@ package EgasArch_Fbb_Function {
         in qnaAnswer : QnaAnswer;
         out qnaQuestion : QnaQuestion;
         out shutOffRequest : ShutOffRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-09'> QnaAnsweringFunction {
@@ -168,11 +142,7 @@ package EgasArch_Fbb_Function {
          */
         in qnaQuestion : QnaQuestion;
         out qnaAnswer : QnaAnswer;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-10'> ThrottleSensorFaultDetectionFunction {
@@ -185,10 +155,7 @@ package EgasArch_Fbb_Function {
         in throttleFeedback : ThrottlePositionFeedback;
         out throttleFault : ThrottleFaultStatus;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-11'> ExternalTorqueRequestProtectionFunction {
@@ -201,10 +168,7 @@ package EgasArch_Fbb_Function {
         in cruiseControl : CruiseControlRequest;
         out externalRequestFault : ExternalRequestFaultStatus;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-12'> ActuatorErrorDetectionFunction {
@@ -219,10 +183,7 @@ package EgasArch_Fbb_Function {
         in engineSensor : EngineSensorData;
         out injectionCutOff : InjectionCutOffRequest;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-13'> BrakeAndCruiseSensorFaultDetectionFunction {
@@ -234,10 +195,7 @@ package EgasArch_Fbb_Function {
         in brakePosition : BrakePedalPosition;
         in cruiseControl : CruiseControlRequest;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-14'> PedalSensingFunction {
@@ -248,10 +206,7 @@ package EgasArch_Fbb_Function {
          */
         in driverPedal : DriverPedalActuation;
         out pedalPosition : AccelerationPedalPosition;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-15'> ThrottleActuationAndSensingFunction {
@@ -263,11 +218,7 @@ package EgasArch_Fbb_Function {
         in throttleCommand : ThrottleControlCommand;
         out airFlow : IntakeAirFlow;
         out throttleFeedback : ThrottlePositionFeedback;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-G1'> EgasUserFunctions {
@@ -277,6 +228,16 @@ package EgasArch_Fbb_Function {
          * FSR-01 ~ FSR-07 (7/7), and SYSR-01 ~ SYSR-21 (21/21). Specialized by
          * EgasUserFunctionsWb in EgasArch_Fwb_Function.
          */
+        // System Boundary Inputs (5) & Outputs (3) aligned 1:1 with EgasSystem
+        in driverPedal : DriverPedalActuation;
+        in cruiseControl : CruiseControlRequest;
+        in brakePosition : BrakePedalPosition;
+        in torqueRequest : TorqueInterventionRequest;
+        in engineSensor : EngineSensorData;
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+        out warning : DashboardWarning;
+
         action torqueComparison : TorqueComparisonFunction;
         action excessConfirmation : ExcessConfirmationFunction;
         action safeStateEnforcement : SafeStateEnforcementFunction;
@@ -292,6 +253,31 @@ package EgasArch_Fbb_Function {
         action brakeAndCruiseSensorFaultDetection : BrakeAndCruiseSensorFaultDetectionFunction;
         action pedalSensing : PedalSensingFunction;
         action throttleActuationAndSensing : ThrottleActuationAndSensingFunction;
+
+        // System Boundary Parameter Bindings (zero dangling pins across UF-01 ~ UF-15)
+        bind driverPedal = pedalSensing.driverPedal;
+
+        bind cruiseControl = torqueComparison.cruiseControl;
+        bind cruiseControl = torqueArbitration.cruiseControl;
+        bind cruiseControl = externalTorqueRequestProtection.cruiseControl;
+        bind cruiseControl = brakeAndCruiseSensorFaultDetection.cruiseControl;
+
+        bind brakePosition = torqueComparison.brakePosition;
+        bind brakePosition = torqueArbitration.brakePosition;
+        bind brakePosition = brakeAndCruiseSensorFaultDetection.brakePosition;
+
+        bind torqueRequest = torqueComparison.torqueRequest;
+        bind torqueRequest = torqueArbitration.torqueRequest;
+        bind torqueRequest = externalTorqueRequestProtection.torqueRequest;
+
+        bind engineSensor = torqueComparison.engineSensor;
+        bind engineSensor = pedalOutputResponse.engineSensor;
+        bind engineSensor = throttleSensorFaultDetection.engineSensor;
+        bind engineSensor = actuatorErrorDetection.engineSensor;
+
+        bind throttleActuationAndSensing.airFlow = airFlow;
+        bind pedalOutputResponse.fuelCommand = fuelCommand;
+        bind safeStateEnforcement.warning = warning;
 
         // Pedal sensing (boundary DriverPedalActuation -> redundant PVS1/PVS2)
         flow pedalSensing.pedalPosition to torqueComparison.pedalPosition;

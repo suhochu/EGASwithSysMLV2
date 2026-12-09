@@ -15,8 +15,8 @@ package EgasArch_Needs_Stakeholder {
         doc
         /* 운전자: 가속, 제동, 크루즈 컨트롤을 직접 조작한다. */
         :>> priority = StakeholderPriorityKind::Critical;
-        port pedalActuation : ~DriverPedalActuationPort;
-        port brakeActuation : ~DriverBrakeActuationPort;
+        port P_pedalActuation : ~DriverPedalActuationPort;
+        port P_brakeActuation : ~DriverBrakeActuationPort;
     }
 
     part def SafetyRegulator :> EgasStakeholder {

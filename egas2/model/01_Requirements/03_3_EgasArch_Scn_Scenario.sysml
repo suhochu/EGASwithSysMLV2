@@ -143,8 +143,8 @@ package EgasArch_Scn_Scenario {
             require constraint post_safeStateReached : Postcondition {
                 (ucCutOffRequired implies
                     (isInState(egasSystem.behavior.safeState.fuelCutOff) or
-                     isInState(egasSystem.behavior.safeState.fullCutOff))) and
-                ((not ucCutOffRequired) implies
+                        isInState(egasSystem.behavior.safeState.fullCutOff))) and
+                (not ucCutOffRequired implies
                     isInState(egasSystem.behavior.safeState.torqueLimited))
             }
             require constraint post_frtiWithinBudget : FrtiConstraint {
@@ -158,11 +158,6 @@ package EgasArch_Scn_Scenario {
     // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
     // -------------------------------------------------------------------------
     use case <UC1> deliverDriverTorque : NominalUseCase {
-        doc
-        /* Nominal black-box capability: respond to the driver's accelerator pedal
-         * input by delivering air and fuel/ignition commands accurately and within
-         * the pedal response budget (Shr-01, Shr-03).
-         */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor engine : Engine;
@@ -173,7 +168,7 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
-            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+            from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
         message engineSensorInput of EngineSensorData
             from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
         message airFlowOutput of IntakeAirFlow
@@ -193,18 +188,17 @@ package EgasArch_Scn_Scenario {
 
         objective deliverDriverTorqueObjective {
             doc
-            /* Track driver torque demand in steady state and output air/fuel commands
-             * within the pedal response budget (measured from pedalInput arrival at EGAS).
+            /* Nominal black-box capability: respond to the driver's accelerator pedal
+             * input by delivering air and fuel/ignition commands accurately and within
+             * the pedal response budget (Shr-01, Shr-03).
              */
             assume constraint pre_drivingMode : Precondition {
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
             require constraint post_nominalDelivery : Postcondition {
                 // Note: TimeOf(m.endShot) is equivalent to TimeOf(m) + DurationOf(m)
-                (TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot))
-                    <= pedalResponseBudget and
-                (TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot))
-                    <= pedalResponseBudget and
+                TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
                 steadyStateTrackingError <= steadyStateTrackingLimit
             }
         }
@@ -218,12 +212,6 @@ package EgasArch_Scn_Scenario {
     // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
     // -------------------------------------------------------------------------
     use case <UC2> overrideTorqueOnBrake : NominalUseCase {
-        doc
-        /* Nominal arbitration capability: while the driver requests propulsion by
-         * accelerator pedal (or cruise control) and operates the service brake,
-         * give brake priority, limit propulsion power within the intervention
-         * response budget, and return to driver demand on release (Shr-05).
-         */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor ccLever : CruiseControlLever [0..1];
@@ -233,11 +221,11 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
-            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+            from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
         message ccRequestInput of CruiseControlRequest
             from ccLever.ccOutput.ccRequest to egasSystem.cruiseControlInput.ccRequest;
         message pressBrakePedal of DriverBrakeActuation
-            from driver.brakeActuation.actuation to brake.driverInput.actuation;
+            from driver.P_brakeActuation.actuation to brake.driverInput.actuation;
         message brakeInput of BrakePedalPosition
             from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
         message engineSensorInput of EngineSensorData
@@ -266,36 +254,29 @@ package EgasArch_Scn_Scenario {
 
         objective overrideTorqueOnBrakeObjective {
             doc
-            /* Enforce brake override priority within interventionResponseBudget and
-             * return to driverDemand once brake override is released (Shr-05).
+            /* Nominal arbitration capability: while the driver requests propulsion by
+             * accelerator pedal (or cruise control) and operates the service brake,
+             * give brake priority, limit propulsion power within the intervention
+             * response budget, and return to driver demand on release (Shr-05).
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_brakeOverrideResponse : Postcondition {
-                (TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot))
-                    <= interventionResponseBudget and
-                (TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot))
-                    <= interventionResponseBudget and
+                TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot) <= interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot) <=
+                interventionResponseBudget and
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
         }
 
-        dependency uc2RefinesShr05
-            from overrideTorqueOnBrake
-            to BrakeOverrideRequirement;
+        dependency uc2RefinesShr05 from overrideTorqueOnBrake to BrakeOverrideRequirement;
     }
 
     // -------------------------------------------------------------------------
     // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
     // -------------------------------------------------------------------------
     use case <UC3> handleExternalTorqueIntervention : NominalUseCase {
-        doc
-        /* Nominal arbitration capability: upon a valid torque reduction request from
-         * an external ECU (e.g., ESP, TCU, AC), reduce air and fuel/ignition commands
-         * within the intervention response budget and return to driver demand once
-         * released (Shr-02).
-         */
         subject :>> egasSystem : EgasSystem;
         actor externalEcu : AddEcu;
         actor engine : Engine;
@@ -303,7 +284,8 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message externalRequestInput of TorqueInterventionRequest
-            from externalEcu.requestOutput.torqueRequest to egasSystem.torqueIntervention.torqueRequest;
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
         message engineSensorInput of EngineSensorData
             from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
         message airFlowOutput of IntakeAirFlow
@@ -327,17 +309,19 @@ package EgasArch_Scn_Scenario {
 
         objective handleExternalTorqueInterventionObjective {
             doc
-            /* Apply valid external torque reduction within interventionResponseBudget
-             * and return to driverDemand upon release (Shr-02).
+            /* Nominal arbitration capability: upon a valid torque reduction request from
+             * an external ECU (e.g., ESP, TCU, AC), reduce air and fuel/ignition commands
+             * within the intervention response budget and return to driver demand once
+             * released (Shr-02).
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_externalReductionResponse : Postcondition {
-                (TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot))
-                    <= interventionResponseBudget and
-                (TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot))
-                    <= interventionResponseBudget and
+                TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
         }
@@ -351,12 +335,6 @@ package EgasArch_Scn_Scenario {
     // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
     // -------------------------------------------------------------------------
     use case <UC4> protectExternalTorqueRequest : SafetyUseCase {
-        doc
-        /* Safety capability (FDTI + Included FRTI -> FTTI): detect a faulty,
-         * corrupted, or missing torque-increasing request from an external ECU
-         * (transmission path / actuality check) within FDTI, inhibit the request,
-         * and transition to safeState.torqueLimited via UC_Common within FTTI (FSR-04).
-         */
         subject :>> egasSystem : EgasSystem;
         actor externalEcu : AddEcu;
         actor engine : Engine;
@@ -379,7 +357,8 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Message (Port-to-Port Item Transfer with Named Payload for Fault Condition)
         message externalRequestInput of faultyRequest : TorqueInterventionRequest
-            from externalEcu.requestOutput.torqueRequest to egasSystem.torqueIntervention.torqueRequest;
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
 
         // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
         include use case enterSafeState :> transitionToSafeState {
@@ -397,8 +376,10 @@ package EgasArch_Scn_Scenario {
 
         objective protectExternalTorqueRequestObjective {
             doc
-            /* Detect and confirm a faulty external torque-increasing request within FDTI,
-             * inhibit the request, and reach safeState.torqueLimited via UC_Common within FTTI.
+            /* Safety capability (FDTI + Included FRTI -> FTTI): detect a faulty,
+             * corrupted, or missing torque-increasing request from an external ECU
+             * (transmission path / actuality check) within FDTI, inhibit the request,
+             * and transition to safeState.torqueLimited via UC_Common within FTTI (FSR-04).
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
@@ -437,12 +418,6 @@ package EgasArch_Scn_Scenario {
     // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
     // -------------------------------------------------------------------------
     use case <UC5> monitorAndProtectTorque : SafetyUseCase {
-        doc
-        /* Core safety capability (FDTI + Included FRTI -> FTTI): prevent unintended
-         * vehicle acceleration under sensor, actuator, torque-excess, or controller
-         * faults by confirming the fault within FDTI and delegating the safe-state
-         * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
-         */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor brake : Brake;
@@ -460,8 +435,7 @@ package EgasArch_Scn_Scenario {
         event occurrence faultOnset;
         event occurrence confirmedFault;
 
-        attribute actualFdti : DurationQuantity =
-            TimeOf(confirmedFault) - TimeOf(faultOnset);
+        attribute actualFdti : DurationQuantity = TimeOf(confirmedFault) - TimeOf(faultOnset);
 
         assert constraint inv_systemOperational : Invariant {
             doc
@@ -471,7 +445,7 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
-            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+            from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
         message brakeInput of BrakePedalPosition
             from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
         message ccRequestInput of CruiseControlRequest
@@ -502,8 +476,10 @@ package EgasArch_Scn_Scenario {
 
         objective protectAgainstUnintendedAccelerationObjective {
             doc
-            /* Detect and confirm sensor, actuator, torque-excess, or controller faults
-             * within FDTI and reach a controllable safe state within FTTI (FDTI + FRTI <= FTTI).
+            /* Core safety capability (FDTI + Included FRTI -> FTTI): prevent unintended
+             * vehicle acceleration under sensor, actuator, torque-excess, or controller
+             * faults by confirming the fault within FDTI and delegating the safe-state
+             * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
              */
             assume constraint pre_monitoringActive : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
