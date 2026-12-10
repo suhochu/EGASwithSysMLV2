@@ -1,112 +1,101 @@
 package EgasArch_Sysr_L2Monitor {
     private import RequirementDerivation::*;
     private import ScalarValues::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Metadata::AbstractionLayer;
+    private import EgasArch_Common_Metadata::SourceRef;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
-    private import EgasArch_Ctx_Context::EngineControlUnit;
+    private import EgasArch_Ctx_Context::egasContext;
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
-    private import EgasArch_Sysr_Requirement::BooleanConditionRequirementTemplate;
-    private import EgasArch_Sysr_Requirement::FttiSafetyReactionRequirementTemplate;
-    private import EgasArch_Sysr_Requirement::sysrTorqueComparison;
-    private import EgasArch_Sysr_Requirement::sysrExcessConfirmation;
-    private import EgasArch_Sysr_Requirement::sysrSafeStateEnforcement;
-    private import EgasArch_Sysr_Requirement::sysrThrottleSensorFaultDetection;
-    private import EgasArch_Sysr_Requirement::sysrExternalTorqueRequestProtection;
-    private import EgasArch_Sysr_Requirement::sysrActuatorErrorDetection;
+    private import EgasArch_Shr_Fsr::*;
+    private import EgasArch_Sysr_Requirement::*;
 
     // =========================================================================
     // SPES 2020 Abstraction Layer 1 (SUD: l2Monitor inside EngineControlUnit)
-    // Reuses formal requirement templates from EgasArch_Sysr_Requirement and
-    // declares #derivation connections inside each SUD requirement usage.
+    // Uses #tsr & FttiSafetyReactionRequirementTemplate from
+    // FunctionalSafetySemanticLibrary and declares named #derivation
+    // connections inside each SUD requirement usage.
     // =========================================================================
-    requirement <'SUD-L2-01'> sudTorqueComparison : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SUD-L2-01'> sudTorqueComparison {
         doc
-        /* Under {preconditionActive}, the L2 monitor shall satisfy {conditionSatisfied}:
-         * whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
-         * position, {excessJudged} shall be set true.
+        /* Whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
+         * position, the L2 monitor shall set {excessJudged} to true.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
         attribute estimatedActualTorque : TorqueQuantity;
         attribute permissibleTorque : TorqueQuantity;
         attribute excessJudged : Boolean;
-        attribute :>> conditionSatisfied =
-            estimatedActualTorque > permissibleTorque implies excessJudged;
 
-        #derivation connection {
+        assume constraint {
+            estimatedActualTorque > permissibleTorque
+        }
+        require constraint {
+            excessJudged
+        }
+
+        #derivation connection sudL201FromSysr01 {
             end #original requirement ::> sysrTorqueComparison;
             end #derive requirement ::> sudTorqueComparison;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440", "EGAS-e441");
         }
-        @ValueStatus {
-            status = ValueStatusKind::reviewed;
-            rationale =
-                "ASIL B is inherited from sysrTorqueComparison (FSR-06, SG-01, EGAS-e83); the split into Layer 1 SUD requirements is a pilot derivation approved by A-18.";
-        }
     }
 
-    requirement <'SUD-L2-02'> sudExcessConfirmation : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SUD-L2-02'> sudExcessConfirmation {
         doc
-        /* Whenever {preconditionActive} ({excessJudged}) holds, the L2 monitor shall
-         * satisfy {conditionSatisfied}: {excessConfirmed} is asserted when
-         * {elapsedExcessDuration} >= {confirmationTime} (catalog candidate
+        /* Whenever {excessJudged} holds, the L2 monitor shall assert {excessConfirmed}
+         * when {elapsedExcessDuration} >= {confirmationTime} (catalog candidate
          * sudConfirmationTime, part of p1Fdti), and {safeStateRequested} shall only be
          * issued when {excessConfirmed} is true.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
         attribute excessJudged : Boolean;
         attribute elapsedExcessDuration : DurationQuantity;
         attribute confirmationTime : DurationQuantity;
         attribute excessConfirmed : Boolean;
         attribute safeStateRequested : Boolean;
-        attribute :>> preconditionActive = excessJudged;
-        attribute :>> conditionSatisfied =
-            (elapsedExcessDuration >= confirmationTime implies excessConfirmed) and
-            (safeStateRequested implies excessConfirmed);
 
-        #derivation connection {
+        assume constraint {
+            excessJudged
+        }
+        require constraint {
+            (elapsedExcessDuration >= confirmationTime implies excessConfirmed) and
+            (safeStateRequested implies excessConfirmed)
+        }
+
+        #derivation connection sudL202FromSysr02 {
             end #original requirement ::> sysrExcessConfirmation;
             end #derive requirement ::> sudExcessConfirmation;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e110", "EGAS-e439", "EGAS-e440", "EGAS-e441");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrExcessConfirmation (FSR-06, SG-01, EGAS-e83); EGAS gives no confirmation time; sudConfirmationTime is a pilot candidate. Not approved (A-18, A-19).";
-        }
     }
 
-    requirement <'SUD-L2-03'> sudSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SUD-L2-03'> sudSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a confirmed L2 fault {faultPresent} occurs, the L2 reaction path shall
          * achieve {faultDetected} and {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}, while ensuring
+         * {measuredFdti} + {measuredFrti} <= {ftti}, while ensuring
          * {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
         attribute opticalWarningIssued : Boolean;
         attribute independentOfL1 : Boolean;
 
@@ -114,76 +103,62 @@ package EgasArch_Sysr_L2Monitor {
             opticalWarningIssued and independentOfL1
         }
 
-        #derivation connection {
+        #derivation connection sudL203FromSysr03 {
             end #original requirement ::> sysrSafeStateEnforcement;
             end #derive requirement ::> sudSafeStateEnforcement;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrSafeStateEnforcement (FSR-06, SG-01, EGAS-e83); safeState selection and sg01Ftti are pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'SUD-L2-04'> sudThrottleSensorFaultDetection
+    #tsr requirement <'SUD-L2-04'> sudThrottleSensorFaultDetection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a TPS1/TPS2 fault {faultPresent} occurs, the L2 monitor shall ensure
          * {tpsChannelsPlausibilityChecked}, achieve {faultDetected}, and reach
-         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = (
+            fsr02_ThrottleSensorPlausibility, fsr03_SensorSystemFaultDetection
+        );
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
         attribute tpsChannelsPlausibilityChecked : Boolean;
 
         require constraint {
             tpsChannelsPlausibilityChecked
         }
 
-        #derivation connection {
+        #derivation connection sudL204FromSysr07 {
             end #original requirement ::> sysrThrottleSensorFaultDetection;
             end #derive requirement ::> sudThrottleSensorFaultDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e107", "EGAS-e112", "EGAS-e468");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrThrottleSensorFaultDetection (FSR-02/FSR-03, SG-01, EGAS-e83); confirmation timing and sg01Ftti are pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'SUD-L2-05'> sudExternalTorqueRequestProtection
+    #tsr requirement <'SUD-L2-05'> sudExternalTorqueRequestProtection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a faulty or missing external ECU torque-increasing request {faultPresent}
          * occurs, the L2 monitor shall ensure {transmissionPathAndActualityChecked} and
          * {faultyRequestInhibited}, achieve {faultDetected}, and reach {safeStateEntered}
-         * into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr04_ExternalTorqueRequestProtection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute transmissionPathAndActualityChecked : Boolean;
         attribute faultyRequestInhibited : Boolean;
 
@@ -191,16 +166,11 @@ package EgasArch_Sysr_L2Monitor {
             transmissionPathAndActualityChecked and faultyRequestInhibited
         }
 
-        #derivation connection {
+        #derivation connection sudL205FromSysr08 {
             end #original requirement ::> sysrExternalTorqueRequestProtection;
             end #derive requirement ::> sudExternalTorqueRequestProtection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
@@ -209,23 +179,21 @@ package EgasArch_Sysr_L2Monitor {
                 "EGAS-e508", "EGAS-e509"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrExternalTorqueRequestProtection (FSR-04, SG-01, EGAS-e83); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'SUD-L2-06'> sudActuatorErrorDetection : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SUD-L2-06'> sudActuatorErrorDetection
+        : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a throttle-valve or fuel-quantity actuator fault {faultPresent} occurs,
          * the L2 monitor shall achieve {faultDetected}, enforce {irreversibleIcoActive}
          * and {throttleCurrentless}, and reach {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr05_ActuatorErrorDetection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : FuelCutOff;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute irreversibleIcoActive : Boolean;
         attribute throttleCurrentless : Boolean;
 
@@ -233,16 +201,11 @@ package EgasArch_Sysr_L2Monitor {
             irreversibleIcoActive and throttleCurrentless
         }
 
-        #derivation connection {
+        #derivation connection sudL206FromSysr09 {
             end #original requirement ::> sysrActuatorErrorDetection;
             end #derive requirement ::> sudActuatorErrorDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
@@ -250,11 +213,6 @@ package EgasArch_Sysr_L2Monitor {
                 "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489", "EGAS-e490", "EGAS-e491",
                 "EGAS-e492", "EGAS-e493"
             );
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrActuatorErrorDetection (FSR-05, SG-01, EGAS-e83); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
         }
     }
 } // package EgasArch_Sysr_L2Monitor

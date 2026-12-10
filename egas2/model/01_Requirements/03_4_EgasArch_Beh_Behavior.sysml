@@ -2,7 +2,7 @@ package EgasArch_Beh_Behavior {
     private import ScalarValues::*;
     private import SI::*;
     private import ModelingMetadata::*;
-    private import Functional_Safety_Metadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::PercentQuantity;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Ctx_Context::*;

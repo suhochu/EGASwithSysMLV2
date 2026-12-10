@@ -1,6 +1,16 @@
 package EgasArch_Common_Metadata {
-    private import EgasArch_Common_Enums::*;
+    doc
+    /* EGAS project-specific and general architecture metadata.
+     * Domain-independent ISO 26262 metadata (`MitigatesFault`, `SafetyMechanism`)
+     * and DFA constructs (`<CCF> CommonCauseFailure`, `<FFI> FreedomFromInterference`)
+     * are provided by `FunctionalSafetySemanticLibrary`.
+     */
     private import ScalarValues::*;
+    private import FunctionalSafetySemanticLibrary::ArchitectureAndAnalysis::SafetyMechanism;
+    private import EgasArch_Common_Enums::GoalKind;
+    private import EgasArch_Common_Enums::GoalRefinementKind;
+    private import EgasArch_Common_Enums::MonitoringLevel;
+    private import EgasArch_Common_Enums::FaultModeKind;
 
     metadata def SourceRef {
         attribute document : String;
@@ -8,66 +18,22 @@ package EgasArch_Common_Metadata {
         attribute page : Integer [0..1];
     }
 
-    metadata def ValueStatus {
-        attribute status : ValueStatusKind;
-        attribute reviewer : String [0..1];
-        attribute rationale : String [0..1];
-    }
-
     metadata def GoalData {
         attribute kind : GoalKind;
         attribute refinement : GoalRefinementKind [0..1];
-    }
-
-
-
-    metadata def MitigatesFault;
-
-    // =========================================================================
-    // Upgraded Safety Mechanism Metadata (Zero String Fields -> Reasoner-Ready)
-    // `derivedFrom` is removed; FSR traceability is expressed via #refinement dependency.
-    // =========================================================================
-    metadata def SafetyMechanism {
-        doc
-        /* Upgraded ISO 26262 Safety Mechanism metadata: classifies mechanism kind,
-         * scope (detection/reaction/endToEnd), element kind, abstraction level,
-         * EGAS monitoring level, and strongly-typed targetFaults.
-         */
-        attribute smId : String;
-        attribute kind : MechanismKind;
-        attribute scope : SmScopeKind;
-        attribute elementKind : SmElementKind;
-        attribute abstractionLevel : SmAbstractionLevel;
-        attribute monitoringLevel : MonitoringLevel;
-        attribute targetFaults : FaultModeKind [1..*];
-    }
-
-    metadata def FailureMode {
-        doc
-        /* Common cause failure of a shared input or resource. */
-        attribute mode : String;
-        attribute effect : String;
-        attribute propagatesTo : String [1..*];
-        attribute detectedBy : String [0..*];
-    }
-
-    metadata def IndependenceConstraint {
-        doc
-        /* Intended independence of a monitoring path and its freedom-from-interference (FFI) targets. */
-        attribute path : String [1..*];
-        attribute isolatedFrom : String [1..*];
-        attribute sharedResources : String [0..*];
-        attribute ffiTargets : String [0..*];
-        attribute demonstrated : Boolean;
     }
 
     metadata def AbstractionLayer {
         attribute layer : Integer;
     }
 
-    metadata def SafetyRequirementData {
-        attribute level : SafetyRequirementLevel;
-        attribute asil : AsilLevel default AsilLevel::B;
-        attribute asilOrigin : AsilOrigin;
+    // EGAS-Specific Specialization of ISO 26262 SafetyMechanism
+    metadata def EgasSafetyMechanism :> SafetyMechanism {
+        doc
+        /* EGAS-specific specialization of ISO 26262 `SafetyMechanism` adding
+         * EGAS 3-level monitoring (`monitoringLevel`) and strongly-typed `targetFaults`.
+         */
+        attribute monitoringLevel : MonitoringLevel;
+        attribute targetFaults : FaultModeKind [1..*];
     }
 } // package EgasArch_Common_Metadata

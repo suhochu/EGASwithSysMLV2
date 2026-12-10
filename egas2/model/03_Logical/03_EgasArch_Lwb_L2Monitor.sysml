@@ -42,11 +42,6 @@ package EgasArch_Lwb_L2Monitor {
             document = "EGAS v6.0";
             itemId = ("EGAS-e121", "EGAS-e122", "EGAS-e123", "EGAS-e204", "EGAS-e205");
         }
-        @ValueStatus {
-            status = ValueStatusKind::reviewed;
-            rationale =
-                "Layer-1 decomposition of L2MonitorComponent inheriting ASIL B (aligned with A-18 and SUD-L2-01~06).";
-        }
     }
 
     part def <'SUD-L2'> L2MonitorSudComponent :> L2MonitorComponent {
@@ -60,11 +55,6 @@ package EgasArch_Lwb_L2Monitor {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e108", "EGAS-e109", "EGAS-e110", "EGAS-e121", "EGAS-e123", "EGAS-e127");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SPES 3.4.1 abstraction step refined to cover all 6 SUD-L2 requirements (SUD-L2-01~06).";
         }
 
         // 1. Torque Monitoring Units (SUD-L2-01, SUD-L2-02; FN-01 ~ FN-05)

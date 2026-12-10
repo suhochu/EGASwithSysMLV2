@@ -6,8 +6,11 @@ package EgasArch_Obj_Objective {
      */
     private import EgasArch_Common_Metadata::*;
     private import EgasArch_Common_Enums::*;
-    // Todo 여기의 이 Objective가 필요한가? Readme 에 있는 목표랑은 상충됨
-    requirement def SafeTorqueObjective {
+
+    metadata def EgasObjective;
+
+
+    #EgasObjective requirement SafeTorqueObjective {
         doc
         /* EGAS torque control shall provide the requested torque without unintended acceleration. */
         @GoalData {
@@ -16,7 +19,7 @@ package EgasArch_Obj_Objective {
         }
     }
 
-    requirement def ResponsiveTorqueObjective {
+    #EgasObjective requirement ResponsiveTorqueObjective {
         doc
         /* EGAS torque control shall deliver the requested torque precisely and with a predictable pedal response. */
         @GoalData {
@@ -31,77 +34,104 @@ package EgasArch_Needs_Concern {
     private import EgasArch_Common_Metadata::*;
     private import EgasArch_Obj_Objective::*;
     private import EgasArch_Needs_Stakeholder::*;
+    private import EgasArch_Ctx_Context::egasContext;
+    private import RequirementDerivation::*;
+
+    metadata def GoalConflict;
+    metadata def GoalContribution;
 
     // hard concerns refine SafeTorqueObjective, soft concerns refine ResponsiveTorqueObjective
-    concern def UnintendedAccelerationConcern :> SafeTorqueObjective {
+    concern <'Concern-01'> unintendedAccelerationConcern {
         doc
         /* Occupants and the safety regulator are concerned that the engine accelerates without a driver request. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
         stakeholder safetyRegulator : SafetyRegulator;
     }
 
-    concern def HardwareFailureConcern :> SafeTorqueObjective {
+    concern <'Concern-02'> hardwareFailureConcern {
         doc
         /* A sensor or actuator fault shall not cause unintended acceleration; a safe state shall be guaranteed. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder safetyRegulator : SafetyRegulator;
     }
 
-    concern def FunctionalSafetyConcern :> SafeTorqueObjective {
+    concern <'Concern-03'> functionalSafetyConcern {
         doc
         /* Compliance with the functional safety standard shall be demonstrated so that faults do not injure people. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder safetyRegulator : SafetyRegulator;
     }
 
-    concern def TorqueArbitrationConcern :> SafeTorqueObjective {
+    concern <'Concern-04'> torqueArbitrationConcern {
         doc
         /* Conflicting torque requests and simultaneous brake and accelerator operation shall not cost the driver control of the vehicle. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
         stakeholder platformEngineer : PlatformEngineer;
     }
 
-    concern def PreciseControlConcern :> ResponsiveTorqueObjective {
+    concern <'Concern-05'> preciseControlConcern {
         doc
         /* The error between the requested torque and the engine torque shall be small and without delay. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
     }
 
-    concern def DrivabilityAndResponseConcern :> ResponsiveTorqueObjective {
+    concern <'Concern-06'> drivabilityAndResponseConcern {
         doc
         /* The vehicle shall respond to pedal input immediately and predictably, without jerk. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
     }
 
-    // Concern usages referenced as #original endpoints in #derivation connections (SG / SHR)
-    concern <'Concern-01'> unintendedAccelerationConcern : UnintendedAccelerationConcern;
-    concern <'Concern-02'> hardwareFailureConcern : HardwareFailureConcern;
-    concern <'Concern-03'> functionalSafetyConcern : FunctionalSafetyConcern;
-    concern <'Concern-04'> torqueArbitrationConcern : TorqueArbitrationConcern;
-    concern <'Concern-05'> preciseControlConcern : PreciseControlConcern;
-    concern <'Concern-06'> drivabilityAndResponseConcern : DrivabilityAndResponseConcern;
-
     #GoalConflict dependency arbitrationConflictsDrivability
-        from TorqueArbitrationConcern
-        to DrivabilityAndResponseConcern {
+        from torqueArbitrationConcern
+        to drivabilityAndResponseConcern {
         doc
         /* Brake override limits output at once and causes jerk. Safety wins; the jerk criterion is waived during the intervention. */
     }
     #GoalConflict dependency hardwareFailureConflictsDrivability
-        from HardwareFailureConcern
-        to DrivabilityAndResponseConcern {
+        from hardwareFailureConcern
+        to drivabilityAndResponseConcern {
         doc
         /* A fault reaction cuts air and fuel at once and causes jerk. Safety wins once a critical fault is confirmed. */
     }
     #GoalContribution dependency preciseControlSupportsDrivability
-        from PreciseControlConcern
-        to DrivabilityAndResponseConcern {
+        from preciseControlConcern
+        to drivabilityAndResponseConcern {
         doc
         /* Less steady-state error and overshoot also reduce jerk during acceleration and deceleration. */
+    }
+
+    #derivation connection unintendedAccelerationFromSafeTorque {
+        end #original egasObjective ::> SafeTorqueObjective;
+        end #derive concern ::> unintendedAccelerationConcern;
+    }
+
+    #derivation connection hardwareFailureFromSafeTorque {
+        end #original egasObjective ::> SafeTorqueObjective;
+        end #derive concern ::> hardwareFailureConcern;
+    }
+
+    #derivation connection functionalSafetyFromSafeTorque {
+        end #original egasObjective ::> SafeTorqueObjective;
+        end #derive concern ::> functionalSafetyConcern;
+    }
+
+    #derivation connection torqueArbitrationFromSafeTorque {
+        end #original egasObjective ::> SafeTorqueObjective;
+        end #derive concern ::> torqueArbitrationConcern;
+    }
+
+    #derivation connection preciseControlFromResponsiveTorque {
+        end #original egasObjective ::> ResponsiveTorqueObjective;
+        end #derive concern ::> preciseControlConcern;
+    }
+
+    #derivation connection drivabilityAndResponseFromResponsiveTorque {
+        end #original egasObjective ::> ResponsiveTorqueObjective;
+        end #derive concern ::> drivabilityAndResponseConcern;
     }
 } // package EgasArch_Needs_Concern
 
@@ -143,31 +173,14 @@ package EgasArch_Needs_Stakeholder {
 ##02_3_EgasArch_Safety_Goal.sysml##
 package EgasArch_Safety_Goal {
     private import RequirementDerivation::*;
-    private import EgasArch_Common_Metadata::*;
-    private import EgasArch_Common_Enums::*;
+    private import FunctionalSafetySemanticLibrary::*;
+    private import EgasArch_Common_Metadata::SourceRef;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Ctx_Context::*;
     private import EgasArch_Needs_Concern::*;
     private import ScalarValues::*;
 
-    attribute def SecRating {
-        attribute severity : SeverityClass;
-        attribute exposure : ExposureClass;
-        attribute controllability : ControllabilityClass;
-    }
-
-    item def HazardousEvent {
-        doc
-        /* One HARA row. rating is left out when EGAS excludes the hazardous event from consideration. */
-        attribute safetyGoalId : SafetyGoalId;
-        attribute hazard : String;
-        attribute asil : AsilLevel;
-        attribute rating : SecRating [0..1];
-        attribute exclusionReason : String [0..1];
-    }
-
-    item haraSz01 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-01';
+    #hara item haraSz01 {
         attribute :>> hazard = "Unintended vehicle acceleration";
         attribute :>> asil = AsilLevel::B;
         attribute :>> rating {
@@ -178,24 +191,14 @@ package EgasArch_Safety_Goal {
                 document = "ISO 26262-3:2018";
                 itemId = "Table 4";
             }
-            @ValueStatus {
-                status = ValueStatusKind::pilotAssumed;
-                rationale =
-                    "EGAS gives no S/E/C; S2, E4, C2 are chosen so that ISO 26262-3 Table 4 yields the EGAS ASIL B. Pending user approval.";
-            }
         }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = "EGAS-e83";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "The safety goal, hazardous event, and ASIL are given by EGAS.";
-        }
     }
 
-    item haraSz02 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-02';
+    #hara item haraSz02 {
         attribute :>> hazard = "Missing vehicle acceleration";
         attribute :>> asil = AsilLevel::QM;
         attribute :>> exclusionReason =
@@ -204,14 +207,9 @@ package EgasArch_Safety_Goal {
             document = "EGAS v6.0";
             itemId = ("EGAS-e84", "EGAS-e88");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "ASIL QM and the exclusion are given by EGAS; S/E/C are not evaluated.";
-        }
     }
 
-    item haraSz03 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-03';
+    #hara item haraSz03 {
         attribute :>> hazard = "Unintended vehicle deceleration";
         attribute :>> asil = AsilLevel::QM;
         attribute :>> exclusionReason =
@@ -220,14 +218,9 @@ package EgasArch_Safety_Goal {
             document = "EGAS v6.0";
             itemId = ("EGAS-e85", "EGAS-e88");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "ASIL QM and the exclusion are given by EGAS; S/E/C are not evaluated.";
-        }
     }
 
-    item haraSz04 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-04';
+    #hara item haraSz04 {
         attribute :>> hazard = "Missing vehicle deceleration";
         attribute :>> asil = AsilLevel::QM;
         attribute :>> exclusionReason =
@@ -236,30 +229,18 @@ package EgasArch_Safety_Goal {
             document = "EGAS v6.0";
             itemId = ("EGAS-e86", "EGAS-e88");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "ASIL QM and the exclusion are given by EGAS; S/E/C are not evaluated.";
-        }
     }
 
-    requirement def SafetyGoal {
-        subject egasSystem : EgasSystem;
-        attribute ftti : DurationQuantity;
-        attribute asil : AsilLevel;
-        item hazardousEvent : HazardousEvent;
-        ref state safeState : SafeState [1..*];
-    }
-
-    requirement <sg01> UnintendedAccelerationGoal : SafetyGoal {
+    #sg requirement <sg01> UnintendedAccelerationGoal {
         doc
         /* Prevent unintended acceleration of the vehicle (EGAS safety goal SZ-01); ASIL and FTTI come from Catalog_SafetyTargets. */
-        frame concern unintendedAcceleration
-            : EgasArch_Needs_Concern::UnintendedAccelerationConcern;
+        frame concern unintendedAcceleration;
 
-        subject :>> egasSystem : EgasSystem;
-        :>> ftti : DurationQuantity = EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
-        :>> hazardousEvent : HazardousEvent = haraSz01;
-        :>> asil : AsilLevel = hazardousEvent.asil;
+        subject egasSystem :> egasContext.egas;
+        :>> safetyGoalId = "SZ-01";
+        :>> ftti = EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
+        :>> hazardousEvent = haraSz01;
+        :>> asil = hazardousEvent.asil;
         :>> safeState = (
             egasSystem.behavior.safeState.torqueLimited, egasSystem.behavior.safeState.fuelCutOff,
             egasSystem.behavior.safeState.fullCutOff
@@ -268,12 +249,6 @@ package EgasArch_Safety_Goal {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = "EGAS-e87";
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Covers safeState only; ASIL and FTTI status are in the catalog. EGAS requires a safe state but does not name the stage. 
-                TorqueLimited is a pilot choice and may not remove the hazard if the torque path itself fails; T12 and T19 must confirm. Pending user approval.";
         }
     }
 
@@ -299,29 +274,25 @@ package EgasArch_Ctx_Context {
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Needs_Stakeholder::Driver;
     private import EgasArch_Beh_Behavior::*;
+    private import FunctionalSafetySemanticLibrary::*;
 
-    // Port Definitions (EGAS-System Boundary & Internal Interfaces)
+    // Port Definitions (Reused 2+ times within EgasArch_Ctx_Context)
 
-port def TorqueMonitorPort {
-    doc
-    /* ECU 내부 감시 포트. 감시 토크 값 및 초과 판정 상태를 노출하며 EgasContext의 외부 connect 대상이 아니다. */
-    out item monitorStatus : TorqueMonitorStatus;
-}
     port def DriverPedalActuationPort {
         doc
         /* Driver physical actuation -> AccelerationPedal (mechanical/human input) */
         in item actuation : DriverPedalActuation;
     }
+
     port def AccelerationInputPort {
         doc
         /* Internal EGAS: AccelerationPedal -> EngineControlUnit (PVS1, PVS2) */
-
         in item pedalPosition : AccelerationPedalPosition;
     }
 
     port def ThrottleControlPort {
         doc
-        /* ECU와 스로틀 밸브 간 제어 명령 및 이중 위치 센서(TPS1/TPS2) 피드백 포트. 
+        /* ECU와 스로틀 밸브 간 제어 명령 및 이중 위치 센서(TPS1/TPS2) 피드백 포트.
          * (추후 Common_Signals에 ThrottleCommand / ThrottlePosition 추가 시 item 바인딩)
          * Internal EGAS: EngineControlUnit <-> ThrottleValve (actuator drive & TPS1/TPS2 feedback)
          */
@@ -335,6 +306,12 @@ port def TorqueMonitorPort {
          * External: Cruise Control Lever (opt) -> EngineControlUnit
          */
         in item ccRequest : CruiseControlRequest;
+    }
+
+    port def DriverBrakeActuationPort {
+        doc
+        /* 운전자가 브레이크 페달을 물리적으로 조작하는 인터페이스. */
+        in item actuation : DriverBrakeActuation;
     }
 
     port def BrakeInputPort {
@@ -373,148 +350,134 @@ port def TorqueMonitorPort {
         out item warning : DashboardWarning;
     }
 
-    port def DriverBrakeActuationPort {
-        doc
-        /* 운전자가 브레이크 페달을 물리적으로 조작하는 인터페이스. */
-        in item actuation : DriverBrakeActuation;
-    }
-
-    // Top-level Vehicle Safe States (Single Source of Truth; Beh_Behavior imports these)
+    // Top-level Vehicle States (SafeState imported from FunctionalSafetySemanticLibrary::Types)
     state def OffState;
     state def DrivingState;
-    state def SafeState;
     state def TorqueLimited :> SafeState; // 1단계: 제어 가능한 출력/토크 제한 주행
     state def FuelCutOff :> SafeState; // 2단계: 추진력 차단 (연료 분사 차단 ICO 등)
     state def FullCutOff :> SafeState; // 3단계: 출력단 완전 차단 / 엔진 정지 / 시동 차단
 
-    // EGAS-System Internal Subsystems (EGAS v6.0 Chapter 7, EGAS_e74~e78, Fig 1)
-
-    part def AccelerationPedal {
-        doc
-        /* EGAS 내부 서브시스템 (EGAS_e75, SReq-01): 운전자의 가속 조작을 이중 채널(PVS1/PVS2) 신호로 ECU에 전달한다. */
-        port driverInput : DriverPedalActuationPort;
-        port pedalOutput : ~AccelerationInputPort;
-    }
-
-    part def EngineControlUnit {
-        doc
-        /* EGAS 내부 서브시스템 (EGAS_e76, SReq-03~07): 3-Level 모니터링(L1/L2/L3) 및 토크 제어를 수행하는 엔진 제어기. */
-        port torqueMonitor : TorqueMonitorPort;
-        port accelerationInput : AccelerationInputPort;
-        port throttleControl : ThrottleControlPort;
-        port cruiseControlInput : CruiseControlPort;
-        port brakeInput : BrakeInputPort;
-        port sensorInput : SensorInputPort;
-        port torqueIntervention : TorqueInterventionPort;
-        port fuelCommand : FuelCommandPort;
-        port dashboardOutput : DashboardPort;
-    }
-
-    part def ThrottleValve {
-        doc
-        /* EGAS 내부 서브시스템 (EGAS_e77, SReq-02): ECU 명령으로 흡기 공기량을 제어하고 이중 위치 센서(TPS1/TPS2)를 피드백한다. */
-        port throttleControl : ~ThrottleControlPort;
-        port airIntake : AirIntakePort;
-    }
-
-    // System of Interest: EGAS-System (EGAS v6.0 Fig 1 dashed boundary)
-    part def EgasSystem {
-        doc
-        /* EGAS v6.0 Fig 1 기준 시스템 경계: AccelerationPedal, EngineControlUnit, ThrottleValve 3개 서브시스템으로 구성된다. */
-
-        // System Boundary Ports
-        port driverPedalInput : DriverPedalActuationPort;
-        port cruiseControlInput : CruiseControlPort;
-        port brakeInput : BrakeInputPort;
-        port sensorInput : SensorInputPort;
-        port torqueIntervention : TorqueInterventionPort;
-        port airIntake : AirIntakePort;
-        port fuelCommand : FuelCommandPort;
-        port dashboardOutput : DashboardPort;
-
-        // Internal Subsystems (EGAS_e75~e77)
-        part accelerationPedal : AccelerationPedal;
-        part ecu : EngineControlUnit;
-        part throttleValve : ThrottleValve;
-
-        // Boundary Port Delegations
-        bind driverPedalInput = accelerationPedal.driverInput;
-        bind cruiseControlInput = ecu.cruiseControlInput;
-        bind brakeInput = ecu.brakeInput;
-        bind sensorInput = ecu.sensorInput;
-        bind torqueIntervention = ecu.torqueIntervention;
-        bind airIntake = throttleValve.airIntake;
-        bind fuelCommand = ecu.fuelCommand;
-        bind dashboardOutput = ecu.dashboardOutput;
-
-        // Internal Subsystem Interconnections (Fig 1)
-        connect accelerationPedal.pedalOutput to ecu.accelerationInput;
-        connect ecu.throttleControl to throttleValve.throttleControl;
-
-        // Observable System Fault / Mode Events
-        event occurrence unintendedAcceleration : UnintendedAccelerationEvent;
-        event occurrence sensorOrActuatorFault : SensorOrActuatorFaultEvent;
-        event occurrence externalRequestFault : ExternalRequestFaultEvent;
-        event occurrence controllerFault : ControllerFaultEvent;
-        event occurrence interventionReleased : InterventionReleasedEvent;
-
-        exhibit state behavior : EgasBehavior;
-    }
-
-    // External Actors / Systems (Outside EGAS-System Boundary, Fig 1)
-    part def CruiseControlLever {
-        doc
-        /* 크루즈 컨트롤 조작 레버 (옵션, EGAS v6.0 Fig 1). */
-        port ccOutput : ~CruiseControlPort;
-    }
-
-    part def Brake {
-        doc
-        /* 제동 의지를 ECU에 전달하는 브레이크 시스템/스위치 (EGAS v6.0 Fig 1). */
-        port driverInput : DriverBrakeActuationPort;
-        port brakeOutput : ~BrakeInputPort;
-    }
-
-    part def AddEcu {
-        doc
-        /* 외부 제어기(TCU, ESP, AC 등)로 ECU에 토크 개입을 요청한다 (EGAS v6.0 Fig 1). */
-        port requestOutput : ~TorqueInterventionPort;
-    }
-
-    part def Engine {
-        doc
-        /* 추가 토크 영향 센서(엔진 회전수, 부하 등) 정보를 ECU에 전달하고 스로틀 밸브로부터 흡기 공기를 받는 물리적 엔진
-         * (EGAS v6.0 Fig 1: Add. Sensors/Components + Combustion Engine).
-         */
-        port sensorOutput : ~SensorInputPort;
-        port airInput : ~AirIntakePort;
-    }
-
-    part def FuelInjectionIgnitionSystem {
-        doc
-        /* ECU의 연료 분사·점화 명령을 받는 외부 액추에이터 시스템 (EGAS v6.0 Fig 1). */
-        port commandInput : ~FuelCommandPort;
-    }
-
-    part def DashboardHMI {
-        doc
-        /* ECU의 경고 상태를 운전자에게 광학적으로 표시한다 (EGAS_e52). */
-        port warningInput : ~DashboardPort;
-    }
-
-    // System Context (EGAS-System + External Environment)
-    part def EgasContext {
+    // System Context Usage (EGAS-System + External Environment, EGAS v6.0 Fig 1)
+    part egasContext {
         doc
         /* System context aligned with EGAS v6.0 Fig 1: EGAS-System boundary and its external actors. */
-        part egas : EgasSystem;
-        part driver : Driver;
-        part ccLever : CruiseControlLever [0..1];
-        part brake : Brake;
-        part externalEcu : AddEcu;
-        part engine : Engine;
-        part fuelSystem : FuelInjectionIgnitionSystem;
-        part dashboard : DashboardHMI;
 
+        // System of Interest: EGAS-System (EGAS v6.0 Fig 1 dashed boundary)
+        part egas {
+            doc
+            /* EGAS v6.0 Fig 1 기준 시스템 경계: accelerationPedal, ecu, throttleValve 3개 서브시스템으로 구성된다. */
+
+            // System Boundary Ports
+            port driverPedalInput : DriverPedalActuationPort;
+            port cruiseControlInput : CruiseControlPort;
+            port brakeInput : BrakeInputPort;
+            port sensorInput : SensorInputPort;
+            port torqueIntervention : TorqueInterventionPort;
+            port airIntake : AirIntakePort;
+            port fuelCommand : FuelCommandPort;
+            port dashboardOutput : DashboardPort;
+
+            // Internal Subsystems (EGAS_e75~e77)
+            part accelerationPedal {
+                doc
+                /* EGAS 내부 서브시스템 (EGAS_e75, SReq-01): 운전자의 가속 조작을 이중 채널(PVS1/PVS2) 신호로 ECU에 전달한다. */
+                port driverInput : DriverPedalActuationPort;
+                port pedalOutput : ~AccelerationInputPort;
+            }
+
+            part ecu {
+                doc
+                /* EGAS 내부 서브시스템 (EGAS_e76, SReq-03~07): 3-Level 모니터링(L1/L2/L3) 및 토크 제어를 수행하는 엔진 제어기. */
+                port torqueMonitor {
+                    doc
+                    /* ECU 내부 감시 포트. 감시 토크 값 및 초과 판정 상태를 노출하며 egasContext의 외부 connect 대상이 아니다. */
+                    out item monitorStatus : TorqueMonitorStatus;
+                }
+                port accelerationInput : AccelerationInputPort;
+                port throttleControl : ThrottleControlPort;
+                port cruiseControlInput : CruiseControlPort;
+                port brakeInput : BrakeInputPort;
+                port sensorInput : SensorInputPort;
+                port torqueIntervention : TorqueInterventionPort;
+                port fuelCommand : FuelCommandPort;
+                port dashboardOutput : DashboardPort;
+            }
+
+            part throttleValve {
+                doc
+                /* EGAS 내부 서브시스템 (EGAS_e77, SReq-02): ECU 명령으로 흡기 공기량을 제어하고 이중 위치 센서(TPS1/TPS2)를 피드백한다. */
+                port throttleControl : ~ThrottleControlPort;
+                port airIntake : AirIntakePort;
+            }
+
+            // Boundary Port Delegations
+            bind driverPedalInput = accelerationPedal.driverInput;
+            bind cruiseControlInput = ecu.cruiseControlInput;
+            bind brakeInput = ecu.brakeInput;
+            bind sensorInput = ecu.sensorInput;
+            bind torqueIntervention = ecu.torqueIntervention;
+            bind airIntake = throttleValve.airIntake;
+            bind fuelCommand = ecu.fuelCommand;
+            bind dashboardOutput = ecu.dashboardOutput;
+
+            // Internal Subsystem Interconnections (Fig 1)
+            connect accelerationPedal.pedalOutput to ecu.accelerationInput;
+            connect ecu.throttleControl to throttleValve.throttleControl;
+
+            // Observable System Fault / Mode Events
+            event occurrence unintendedAcceleration : UnintendedAccelerationEvent;
+            event occurrence sensorOrActuatorFault : SensorOrActuatorFaultEvent;
+            event occurrence externalRequestFault : ExternalRequestFaultEvent;
+            event occurrence controllerFault : ControllerFaultEvent;
+            event occurrence interventionReleased : InterventionReleasedEvent;
+
+            exhibit state behavior : EgasBehavior;
+        }
+
+        // External Actors / Systems (Outside EGAS-System Boundary, Fig 1)
+        part driver : Driver;
+
+        part ccLever [0..1] {
+            doc
+            /* 크루즈 컨트롤 조작 레버 (옵션, EGAS v6.0 Fig 1). */
+            port ccOutput : ~CruiseControlPort;
+        }
+
+        part brake {
+            doc
+            /* 제동 의지를 ECU에 전달하는 브레이크 시스템/스위치 (EGAS v6.0 Fig 1). */
+            port driverInput : DriverBrakeActuationPort;
+            port brakeOutput : ~BrakeInputPort;
+        }
+
+        part externalEcu {
+            doc
+            /* 외부 제어기(TCU, ESP, AC 등)로 ECU에 토크 개입을 요청한다 (EGAS v6.0 Fig 1). */
+            port requestOutput : ~TorqueInterventionPort;
+        }
+
+        part engine {
+            doc
+            /* 추가 토크 영향 센서(엔진 회전수, 부하 등) 정보를 ECU에 전달하고 스로틀 밸브로부터 흡기 공기를 받는 물리적 엔진
+             * (EGAS v6.0 Fig 1: Add. Sensors/Components + Combustion Engine).
+             */
+            port sensorOutput : ~SensorInputPort;
+            port airInput : ~AirIntakePort;
+        }
+
+        part fuelSystem {
+            doc
+            /* ECU의 연료 분사·점화 명령을 받는 외부 액추에이터 시스템 (EGAS v6.0 Fig 1). */
+            port commandInput : ~FuelCommandPort;
+        }
+
+        part dashboard {
+            doc
+            /* ECU의 경고 상태를 운전자에게 광학적으로 표시한다 (EGAS_e52). */
+            port warningInput : ~DashboardPort;
+        }
+
+        // Context-Level Item Flows
         flow of DriverPedalActuation
             from driver.P_pedalActuation.actuation to egas.driverPedalInput.actuation;
         flow of DriverBrakeActuation
@@ -542,17 +505,23 @@ package EgasArch_Shr_Requirement {
     private import EgasArch_Common_Enums::*;
     private import EgasArch_Needs_Concern::*;
     private import EgasArch_Ctx_Context::*;
+    private import Metaobjects::SemanticMetadata;
+    private import SysML::*;
 
     // Nominal & Process Stakeholder Requirements (Functional Safety Requirements are separated in EgasArch_Shr_Fsr)
+    abstract requirement def StakeholderRequirement;
+    abstract requirement stakeholdersRequirement : StakeholderRequirement [*];
+    metadata def <shr> StakeholderRequirementMetadata :> SemanticMetadata {
+        :> annotatedElement : SysML::RequirementUsage;
+        :>> baseType = stakeholdersRequirement meta SysML::Usage;
+    }
 
-    requirement def StakeholderRequirement;
-
-    requirement <'Shr-01'> SteadyStatePrecisionRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-01'> SteadyStatePrecisionRequirement {
         doc
         /* The delivered torque shall track the requested torque in steady state with a small error 
          * and a small overshoot (legacy SHR-02, SHR-02-1).
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::soft;
@@ -560,14 +529,9 @@ package EgasArch_Shr_Requirement {
         @SourceRef {
             document = "Legacy SHR-02-1 (Tier 1 supplier interview)";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The limit is the pilotAssumed catalog entry steadyStateTrackingLimit; EGAS gives none. The overshoot limit is not set.";
-        }
     }
 
-    requirement <'Shr-02'> TorqueInterventionRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-02'> TorqueInterventionRequirement {
         doc
         /* When another ECU requests a nominal torque reduction (e.g., chassis stability control),
          * the system shall reduce air, fuel, and ignition commands within the intervention response budget 
@@ -575,7 +539,7 @@ package EgasArch_Shr_Requirement {
          * Safety protection of external torque-increasing requests is covered by FSR-04.
          */
 
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -584,20 +548,15 @@ package EgasArch_Shr_Requirement {
         @SourceRef {
             document = "Legacy SHR-04 (chassis control meeting minutes)";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The budget is the pilotAssumed catalog entry interventionResponseBudget; EGAS gives none. The throttle-stuck fallback (legacy SHR-04-3) is demoted.";
-        }
     }
 
-    requirement <'Shr-03'> PedalResponseRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-03'> PedalResponseRequirement {
         doc
         /* After a pedal input the system shall output the air and the fuel commands within the pedal response budget; 
          * safety reactions defined in EgasArch_Shr_Fsr take priority (legacy SHR-08).
          */
 
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::soft;
@@ -605,19 +564,14 @@ package EgasArch_Shr_Requirement {
         @SourceRef {
             document = "Legacy SHR-08 (vehicle dynamics and ergonomics guidelines)";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The budget is the pilotAssumed catalog entry pedalResponseBudget; EGAS gives none.";
-        }
     }
 
-    requirement <'Shr-04'> FunctionalSafetyComplianceRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-04'> FunctionalSafetyComplianceRequirement {
         doc
         /* The development of the system shall follow ISO 26262 for the ASIL of the safety goal (legacy SHR-P01). */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
 
-        frame concern functionalSafety : FunctionalSafetyConcern;
+        frame concern functionalSafety;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -626,21 +580,16 @@ package EgasArch_Shr_Requirement {
             document = "EGAS v6.0";
             itemId = "EGAS-e90";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "EGAS requires implementation to the safety goal ASIL (ASIL B); the legacy ASIL-D text is not carried.";
-        }
     }
 
-    requirement <'Shr-05'> BrakeOverrideRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-05'> BrakeOverrideRequirement {
         doc
         /* While the vehicle is moving and the driver requests propulsion by accelerator pedal
          * (or cruise control) while operating the service brake with minimum pedal force,
          * the system shall give brake priority over propulsion demand and reduce propulsion power
          * to a controllable maximum limit, independent of input order (EGAS 10.1.2.4).
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -648,11 +597,6 @@ package EgasArch_Shr_Requirement {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Brake priority over acceleration is modeled as a nominal arbitration requirement; interventionResponseBudget is pilotAssumed. Pending user approval.";
         }
     }
 
@@ -686,101 +630,90 @@ package EgasArch_Shr_Requirement {
 ##03_2_EgasArch_Shr_Fsr.sysml##
 package EgasArch_Shr_Fsr {
     private import RequirementDerivation::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::GoalKind;
+    private import EgasArch_Common_Metadata::GoalData;
+    private import EgasArch_Common_Metadata::SourceRef;
     private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
     private import EgasArch_Safety_Goal::*;
-    private import EgasArch_Beh_Behavior::*; // SafeState, TorqueLimited, FuelCutOff, FullCutOff
-    private import EgasArch_Ctx_Context::*; // AccelerationPedal, ThrottleValve, EngineControlUnit, egasSystem
+    private import EgasArch_Beh_Behavior::*;
+    private import EgasArch_Ctx_Context::*;
 
-    // Common FSR Definition
+    // Functional Safety Requirements (ISO 26262-3 Cl.7, #fsr from FunctionalSafetySemanticLibrary)
 
-    requirement def <FSR> FunctionalSafetyRequirement {
-        ref requirement safetyGoal : SafetyGoal [1];
-        attribute asil : AsilLevel;
-        attribute asilOrigin : AsilOrigin = AsilOrigin::inherited;
-        attribute ftti : DurationQuantity [0..1];
-        ref state safeState : SafeState [0..*];
-
-        @GoalData {
-            kind = GoalKind::hard;
-        }
-    }
-
-    requirement <'FSR-01'> fsr01_PedalSensorPlausibility : FSR {
+    #fsr requirement <'FSR-01'> fsr01_PedalSensorPlausibility {
         doc
-        /* EGAS SReq-01: The accelerator pedal sensor assembly shall provide redundant, plausibility-checkable signals 
+        /* EGAS SReq-01: The accelerator pedal sensor assembly shall provide redundant, plausibility-checkable signals
          * to enable fault detection of driver demand.
          */
 
-        subject pedal : AccelerationPedal;
+        subject pedal :> egasContext.egas.accelerationPedal;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
 
-        #derivation connection {
+        #derivation connection fsr01FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr01_PedalSensorPlausibility;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e95", "EGAS-e105");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Component allocation (Drive pedal) and ASIL B (EGAS_e90) are directly given by EGAS.";
-        }
     }
 
-    requirement <'FSR-02'> fsr02_ThrottleSensorPlausibility : FSR {
+    #fsr requirement <'FSR-02'> fsr02_ThrottleSensorPlausibility {
         doc
-        /* EGAS SReq-02: The throttle valve sensor assembly (gasoline air-measured systems) shall provide redundant, 
+        /* EGAS SReq-02: The throttle valve sensor assembly (gasoline air-measured systems) shall provide redundant,
          * plausibility-checkable position signals to enable fault detection.
          */
 
-        subject throttle : ThrottleValve;
+        subject throttle :> egasContext.egas.throttleValve;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
 
-        #derivation connection {
+        #derivation connection fsr02FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr02_ThrottleSensorPlausibility;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e112");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Component allocation (Throttle valve) and ASIL B (EGAS_e90) are directly given by EGAS; applies to gasoline air-measured systems.";
-        }
     }
 
-    requirement <'FSR-03'> fsr03_SensorSystemFaultDetection : FSR {
+    #fsr requirement <'FSR-03'> fsr03_SensorSystemFaultDetection {
         doc
-        /* EGAS SReq-03: The engine control unit shall detect faults in torque-affecting sensors 
-         * (accelerator pedal, throttle position, brake, cruise lever, etc.) via plausibility checks and, once confirmed, enter the applicable limp-home 
+        /* EGAS SReq-03: The engine control unit shall detect faults in torque-affecting sensors
+         * (accelerator pedal, throttle position, brake, cruise lever, etc.) via plausibility checks and, once confirmed, enter the applicable limp-home
          * or safe state within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1..*] : SafeState;
         attribute torqueLimit : TorqueQuantity = limpHomeTorqueLimit;
 
-        #derivation connection {
+        #derivation connection fsr03FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr03_SensorSystemFaultDetection;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -794,31 +727,29 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e504", "EGAS-e505", "EGAS-e506"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and sensor fault reactions (PVS limp-home/idle, TPS limp-home/ICO, brake CC switch-off) are given by EGAS; limpHomeTorqueLimit and sg01Ftti are pilotAssumed (OI-07, OI-10). Pending user approval.";
-        }
     }
 
-    requirement <'FSR-04'> fsr04_ExternalTorqueRequestProtection : FSR {
+    #fsr requirement <'FSR-04'> fsr04_ExternalTorqueRequestProtection {
         doc
-        /* EGAS SReq-04: The engine control unit shall protect torque-affecting requests received from external ECUs 
-         * (e.g., cruise control, ESP, AC, transmission) in the ECU network by checking transmission path 
+        /* EGAS SReq-04: The engine control unit shall protect torque-affecting requests received from external ECUs
+         * (e.g., cruise control, ESP, AC, transmission) in the ECU network by checking transmission path
          * and actuality, and inhibit faulty or missing torque-increasing requests within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1] : TorqueLimited;
 
-        #derivation connection {
+        #derivation connection fsr04FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr04_ExternalTorqueRequestProtection;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -826,30 +757,28 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e508", "EGAS-e509"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and request inhibition are given by EGAS (SReq-04, 11.1.3, 11.2); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'FSR-05'> fsr05_ActuatorErrorDetection : FSR {
+    #fsr requirement <'FSR-05'> fsr05_ActuatorErrorDetection {
         doc
-        /* EGAS SReq-05: The engine control unit shall detect actuator errors (e.g., throttle-valve regulator/clamping/output-stage faults, 
+        /* EGAS SReq-05: The engine control unit shall detect actuator errors (e.g., throttle-valve regulator/clamping/output-stage faults,
          * fuel quantity faults) via plausibility checks and transition to the safe state (e.g., irreversible ICO and throttle actuator currentless) within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1] : FuelCutOff;
 
-        #derivation connection {
+        #derivation connection fsr05FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr05_ActuatorErrorDetection;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -857,30 +786,28 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e492", "EGAS-e493"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and irreversible ICO / currentless throttle reaction are given by EGAS (SReq-05, 11.1.2); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'FSR-06'> fsr06_TorqueExcessSafeState : FSR {
+    #fsr requirement <'FSR-06'> fsr06_TorqueExcessSafeState {
         doc
-        /* EGAS SReq-06: The engine control unit shall implement an independent safety concept (central functional monitoring) 
+        /* EGAS SReq-06: The engine control unit shall implement an independent safety concept (central functional monitoring)
          * that detects and confirms impermissible high driving torque or unintended acceleration, monitors programming and power supply, supports independent safe engine stop on ignition off (T15=off), transitions to a safe state within the FTTI of SG-01, and informs the driver when required.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1..*] : SafeState;
 
-        #derivation connection {
+        #derivation connection fsr06FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr06_TorqueExcessSafeState;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -889,30 +816,28 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e502", "EGAS-e503"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and staged fault reactions (torque limit, ICO, output-stage shutoff/reset, boot block, safe engine stop) are given by EGAS; sg01Ftti is pilotAssumed (OI-07; EGAS_e435 gives 500 ms only as a torque-monitoring detection-to-reaction-start benchmark). Pending user approval.";
-        }
     }
 
-    requirement <'FSR-07'> fsr07_FunctionControllerMonitoring : FSR {
+    #fsr requirement <'FSR-07'> fsr07_FunctionControllerMonitoring {
         doc
-        /* EGAS SReq-07: The engine control unit shall independently monitor the function controller (Level 3 controller monitoring) 
+        /* EGAS SReq-07: The engine control unit shall independently monitor the function controller (Level 3 controller monitoring)
          * and trigger reset or irreversible power-output-stage shut-off independently of the function controller within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1] : FullCutOff;
 
-        #derivation connection {
+        #derivation connection fsr07FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr07_FunctionControllerMonitoring;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -939,11 +864,6 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e567", "EGAS-e568", "EGAS-e569", "EGAS-e570"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and independent reset / power-stage shutoff (FullCutOff) are given by EGAS (SReq-07, 10.1.5, 11.3); sg01Ftti is pilotAssumed (OI-24). Pending user approval.";
-        }
     }
 } // package EgasArch_Shr_Fsr
 
@@ -952,7 +872,7 @@ package EgasArch_Scn_Scenario {
     private import ScalarValues::*;
     private import Occurrences::Occurrence;
     private import Time::TimeOf;
-    private import EgasArch_Common_Enums::AsilLevel;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
@@ -966,45 +886,11 @@ package EgasArch_Scn_Scenario {
     private import SI::*;
 
     // -------------------------------------------------------------------------
-    // Constraint Definitions (Pre/Post/Invariant & ISO 26262 Safety Timing)
+    // Constraint Definitions (General Pre/Post/Invariant; FDTI/FRTI/FTTI from library)
     // -------------------------------------------------------------------------
     constraint def Precondition;
     constraint def Postcondition;
     constraint def Invariant;
-
-    constraint def FdtiConstraint {
-        doc
-        /* Fault Detection Time Interval (FDTI): elapsed time from fault onset
-         * (or faulty boundary input arrival) to confirmed fault detection shall
-         * not exceed the allocated FDTI budget.
-         */
-        in measuredFdti : DurationQuantity;
-        in maxFdti : DurationQuantity;
-        measuredFdti <= maxFdti
-    }
-
-    constraint def FrtiConstraint {
-        doc
-        /* Fault Reaction Time Interval (FRTI): elapsed time from confirmed fault
-         * until the transition to the safe state is completed (including safe-state
-         * boundary actuation/warning and safe-state entry) shall not exceed the
-         * allocated FRTI budget.
-         */
-        in measuredFrti : DurationQuantity;
-        in maxFrti : DurationQuantity;
-        measuredFrti <= maxFrti
-    }
-
-    constraint def FttiConstraint {
-        doc
-        /* Fault Tolerant Time Interval (FTTI): combined FDTI + FRTI shall not
-         * exceed the safety goal FTTI (ISO 26262-1).
-         */
-        in measuredFdti : DurationQuantity;
-        in measuredFrti : DurationQuantity;
-        in maxFtti : DurationQuantity;
-        measuredFdti + measuredFrti <= maxFtti
-    }
 
     // -------------------------------------------------------------------------
     // Use Case Templates (Pure Black-Box System Level)
@@ -1012,38 +898,26 @@ package EgasArch_Scn_Scenario {
     use case def <NominalUC> NominalUseCase {
         doc
         /* Template for nominal black-box operational capabilities of the EGAS system. */
-        subject egasSystem : EgasSystem;
-    }
-
-    use case def <SafetyUC> SafetyUseCase {
-        doc
-        /* Template for safety-critical black-box operational capabilities subject
-         * to ISO 26262 ASIL and FTTI/FDTI/FRTI timing constraints.
-         */
-        subject egasSystem : EgasSystem;
-        attribute asil : AsilLevel;
-        attribute ftti : DurationQuantity;
-        attribute fdtiBudget : DurationQuantity [0..1];
-        attribute frtiBudget : DurationQuantity [0..1];
+        subject egasSystem :> egasContext.egas;
     }
 
     // -------------------------------------------------------------------------
     // UC_Common: Safe State Transition & Driver Warning (FRTI Scope)
     // -------------------------------------------------------------------------
-    use case <UC_Common> transitionToSafeState : SafetyUseCase {
+    #safeUC use case <UC_Common> transitionToSafeState {
         doc
         /* Reusable black-box safety capability (FRTI scope): upon a confirmed fault,
          * limit or cut off propulsion output at the EGAS boundary ports, optically
          * warn the driver (EGAS_e52, EGAS_e87), and complete transition into the
          * safe state within FRTI.
-         * ASIL, FTTI, and FRTI budget are governed by the parent SafetyUseCase.
+         * FTTI and FRTI budget are governed by the parent #safeUC use case.
          */
-        subject :>> egasSystem : EgasSystem;
-        actor engine : Engine;
-        actor fuelSystem : FuelInjectionIgnitionSystem;
-        actor dashboard : DashboardHMI;
+        subject egasSystem :> egasContext.egas;
+        actor engine :> egasContext.engine;
+        actor fuelSystem :> egasContext.fuelSystem;
+        actor dashboard :> egasContext.dashboard;
 
-        // Boundary trigger & stage parameters from parent SafetyUseCase (UC4 / UC5)
+        // Boundary trigger & stage parameters from parent #safeUC use case (UC4 / UC5)
         in ref faultConfirmed : Occurrence;
         in attribute ucCutOffRequired : Boolean;
 
@@ -1108,10 +982,10 @@ package EgasArch_Scn_Scenario {
     // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
     // -------------------------------------------------------------------------
     use case <UC1> deliverDriverTorque : NominalUseCase {
-        subject :>> egasSystem : EgasSystem;
+        subject :>> egasSystem;
         actor driver : Driver;
-        actor engine : Engine;
-        actor fuelSystem : FuelInjectionIgnitionSystem;
+        actor engine :> egasContext.engine;
+        actor fuelSystem :> egasContext.fuelSystem;
 
         // Externally observable steady-state torque tracking error
         attribute steadyStateTrackingError : PercentQuantity;
@@ -1162,12 +1036,12 @@ package EgasArch_Scn_Scenario {
     // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
     // -------------------------------------------------------------------------
     use case <UC2> overrideTorqueOnBrake : NominalUseCase {
-        subject :>> egasSystem : EgasSystem;
+        subject :>> egasSystem;
         actor driver : Driver;
-        actor ccLever : CruiseControlLever [0..1];
-        actor brake : Brake;
-        actor engine : Engine;
-        actor fuelSystem : FuelInjectionIgnitionSystem;
+        actor ccLever :> egasContext.ccLever [0..1];
+        actor brake :> egasContext.brake;
+        actor engine :> egasContext.engine;
+        actor fuelSystem :> egasContext.fuelSystem;
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
@@ -1227,10 +1101,10 @@ package EgasArch_Scn_Scenario {
     // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
     // -------------------------------------------------------------------------
     use case <UC3> handleExternalTorqueIntervention : NominalUseCase {
-        subject :>> egasSystem : EgasSystem;
-        actor externalEcu : AddEcu;
-        actor engine : Engine;
-        actor fuelSystem : FuelInjectionIgnitionSystem;
+        subject :>> egasSystem;
+        actor externalEcu :> egasContext.externalEcu;
+        actor engine :> egasContext.engine;
+        actor fuelSystem :> egasContext.fuelSystem;
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message externalRequestInput of TorqueInterventionRequest
@@ -1284,14 +1158,13 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
     // -------------------------------------------------------------------------
-    use case <UC4> protectExternalTorqueRequest : SafetyUseCase {
-        subject :>> egasSystem : EgasSystem;
-        actor externalEcu : AddEcu;
-        actor engine : Engine;
-        actor fuelSystem : FuelInjectionIgnitionSystem;
-        actor dashboard : DashboardHMI;
+    #safeUC use case <UC4> protectExternalTorqueRequest {
+        subject egasSystem :> egasContext.egas;
+        actor externalEcu :> egasContext.externalEcu;
+        actor engine :> egasContext.engine;
+        actor fuelSystem :> egasContext.fuelSystem;
+        actor dashboard :> egasContext.dashboard;
 
-        :>> asil = sg01Asil;
         :>> ftti = sg01Ftti;
         // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
 
@@ -1312,8 +1185,7 @@ package EgasArch_Scn_Scenario {
 
         // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
         include use case enterSafeState :> transitionToSafeState {
-            subject :>> egasSystem : EgasSystem;
-            :>> asil = protectExternalTorqueRequest.asil;
+            subject :>> egasSystem;
             :>> ftti = protectExternalTorqueRequest.ftti;
             :>> frtiBudget = protectExternalTorqueRequest.frtiBudget;
             in :>> faultConfirmed = egasSystem.externalRequestFault;
@@ -1367,16 +1239,15 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
     // -------------------------------------------------------------------------
-    use case <UC5> monitorAndProtectTorque : SafetyUseCase {
-        subject :>> egasSystem : EgasSystem;
+    #safeUC use case <UC5> monitorAndProtectTorque {
+        subject egasSystem :> egasContext.egas;
         actor driver : Driver;
-        actor brake : Brake;
-        actor ccLever : CruiseControlLever [0..1];
-        actor engine : Engine;
-        actor fuelSystem : FuelInjectionIgnitionSystem;
-        actor dashboard : DashboardHMI;
+        actor brake :> egasContext.brake;
+        actor ccLever :> egasContext.ccLever [0..1];
+        actor engine :> egasContext.engine;
+        actor fuelSystem :> egasContext.fuelSystem;
+        actor dashboard :> egasContext.dashboard;
 
-        :>> asil = sg01Asil;
         :>> ftti = sg01Ftti;
         // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
 
@@ -1405,8 +1276,7 @@ package EgasArch_Scn_Scenario {
 
         // 2. Included Safe-State Transition (FRTI Scope)
         include use case enterSafeState :> transitionToSafeState {
-            subject :>> egasSystem : EgasSystem;
-            :>> asil = monitorAndProtectTorque.asil;
+            subject :>> egasSystem;
             :>> ftti = monitorAndProtectTorque.ftti;
             :>> frtiBudget = monitorAndProtectTorque.frtiBudget;
             in :>> faultConfirmed = monitorAndProtectTorque.confirmedFault;
@@ -1465,6 +1335,7 @@ package EgasArch_Beh_Behavior {
     private import ScalarValues::*;
     private import SI::*;
     private import ModelingMetadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::PercentQuantity;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Ctx_Context::*;
@@ -1747,10 +1618,12 @@ package EgasArch_Beh_Behavior {
 package EgasArch_Sysr_Requirement {
     private import RequirementDerivation::*;
     private import ModelingMetadata::*;
+    private import Metaobjects::SemanticMetadata;
+    private import SysML::*;
     private import ScalarValues::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Metadata::SourceRef;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
     private import EgasArch_Common_Catalog_RequirementTargets::*;
     private import EgasArch_Common_Catalog_EgasStandard::*;
@@ -1761,10 +1634,20 @@ package EgasArch_Sysr_Requirement {
     private import EgasArch_Scn_Scenario::*;
 
     // =========================================================================
+    // Nominal System Requirement Semantic Metadata (#syr)
+    // =========================================================================
+    abstract requirement def SystemRequirement;
+    abstract requirement systemRequirement : SystemRequirement [*];
+    metadata def <syr> SystemRequirementMetadata :> SemanticMetadata {
+        :> annotatedElement : SysML::RequirementUsage;
+        :>> baseType = systemRequirement meta SysML::Usage;
+    }
+
+    // =========================================================================
     // Reusable Formal Requirement Templates
     // (Pattern: Sensmetry Advent of SysML v2 Lesson 23 - assume/require + templates)
     // =========================================================================
-    requirement def ResponseTimeRequirementTemplate {
+    requirement def ResponseTimeRequirementTemplate :> SystemRequirement {
         doc
         /* Template: under {preconditionActive}, {measuredResponseTime} shall not
          * exceed {maxResponseTime}.
@@ -1781,75 +1664,115 @@ package EgasArch_Sysr_Requirement {
         }
     }
 
-    requirement def TrackingErrorRequirementTemplate {
-        doc
-        /* Template: under {inSteadyState}, {measuredError} shall not exceed {maxError}. */
-        attribute inSteadyState : Boolean;
-        attribute measuredError : PercentQuantity;
-        attribute maxError : PercentQuantity;
+    // FttiSafetyReactionRequirementTemplate is imported from FunctionalSafetySemanticLibrary::TimingAndTemplates
 
-        assume constraint {
-            inSteadyState
-        }
-        require constraint {
-            measuredError <= maxError
-        }
-    }
-
-    requirement def TorqueLimitRequirementTemplate {
+    // =========================================================================
+    // Technical Safety Requirements (TSR Usages) - Derived from FSR-01 ~ FSR-07
+    // =========================================================================
+    #tsr requirement <'SYSR-01'> sysrTorqueComparison {
         doc
-        /* Template: under {limitConditionActive}, {deliveredTorque} shall not exceed
-         * {maxPermissibleTorque}.
+        /* Whenever {estimatedActualTorque} exceeds {permissibleTorque}, the L2 monitor
+         * shall set {excessReported} to true.
          */
-        attribute limitConditionActive : Boolean;
-        attribute deliveredTorque : TorqueQuantity;
-        attribute maxPermissibleTorque : TorqueQuantity;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
+        attribute estimatedActualTorque : TorqueQuantity;
+        attribute permissibleTorque : TorqueQuantity;
+        attribute excessReported : Boolean;
 
         assume constraint {
-            limitConditionActive
+            estimatedActualTorque > permissibleTorque
         }
         require constraint {
-            deliveredTorque <= maxPermissibleTorque
+            excessReported
+        }
+
+        #derivation connection sysr01FromFsr06 {
+            end #original requirement ::> fsr06_TorqueExcessSafeState;
+            end #derive requirement ::> sysrTorqueComparison;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440", "EGAS-e441");
         }
     }
 
-    requirement def FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SYSR-02'> sysrExcessConfirmation {
         doc
-        /* Template (ISO 26262 FTTI): when {faultPresent} holds, {faultDetected} and
-         * {safeStateEntered} into {safeState} shall be achieved with
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}.
+        /* The L2 monitor shall issue {safeStateRequested} only when {excessConfirmed} is true. */
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
+        attribute excessConfirmed : Boolean;
+        attribute safeStateRequested : Boolean;
+
+        assume constraint {
+            safeStateRequested
+        }
+        require constraint {
+            excessConfirmed
+        }
+
+        #derivation connection sysr02FromFsr06 {
+            end #original requirement ::> fsr06_TorqueExcessSafeState;
+            end #derive requirement ::> sysrExcessConfirmation;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e110", "EGAS-e439", "EGAS-e440", "EGAS-e441");
+        }
+    }
+
+    #tsr requirement <'SYSR-03'> sysrSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
+        doc
+        /* When {faultPresent} holds, the L2 reaction shall achieve {faultDetected} and
+         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti},
+         * while ensuring {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
          */
-        attribute faultPresent : Boolean;
-        attribute faultDetected : Boolean;
-        attribute safeStateEntered : Boolean;
-        attribute measuredFdti : DurationQuantity;
-        attribute measuredFrti : DurationQuantity;
-        attribute maxFtti : DurationQuantity;
-        ref state safeState : SafeState [1..*];
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
+        attribute opticalWarningIssued : Boolean;
+        attribute independentOfL1 : Boolean;
 
-        assume constraint {
-            faultPresent
-        }
         require constraint {
-            faultDetected and safeStateEntered and measuredFdti + measuredFrti <= maxFtti
+            opticalWarningIssued and independentOfL1
+        }
+
+        #derivation connection sysr03FromFsr06 {
+            end #original requirement ::> fsr06_TorqueExcessSafeState;
+            end #derive requirement ::> sysrSafeStateEnforcement;
+        }
+
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = ("EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127");
         }
     }
 
-    requirement def ControllerQnaMonitoringRequirementTemplate
-        :> FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SYSR-04'> sysrControllerMonitoring : FttiSafetyReactionRequirementTemplate {
         doc
-        /* Template (EGAS Level 3 Q&A monitoring): when {faultPresent} holds,
-         * {faultDetected}, {safeStateEntered} into {safeState}, and {independentOfL1L2}
-         * shall hold with {measuredFdti} <= {maxFdti}, {measuredFrti} <= {maxFrti},
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}, {measuredQnaCycle} <= {maxQnaCycle},
+        /* When {faultPresent} holds, Level 3 monitoring shall achieve {faultDetected},
+         * {safeStateEntered} into {safeState}, and {independentOfL1L2} with
+         * {measuredFdti} <= {maxFdti}, {measuredFrti} <= {maxFrti},
+         * {measuredFdti} + {measuredFrti} <= {ftti}, {measuredQnaCycle} <= {maxQnaCycle},
          * and {configuredQuestionCount} >= {minQuestionCount}.
          */
-        attribute maxFdti : DurationQuantity;
-        attribute maxFrti : DurationQuantity;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr07_FunctionControllerMonitoring;
+        :>> asil = AsilLevel::B;
+        ref state :>> safeState [1] : FullCutOff;
+        attribute :>> ftti = sg01Ftti;
+        attribute maxFdti : DurationQuantity = l3Fdti;
+        attribute maxFrti : DurationQuantity = l3Frti;
         attribute measuredQnaCycle : DurationQuantity;
-        attribute maxQnaCycle : DurationQuantity;
+        attribute maxQnaCycle : DurationQuantity = qnaCycleMax;
         attribute configuredQuestionCount : Integer;
-        attribute minQuestionCount : Integer;
+        attribute minQuestionCount : Integer = qnaQuestionCountMin;
         attribute independentOfL1L2 : Boolean;
 
         require constraint {
@@ -1859,152 +1782,12 @@ package EgasArch_Sysr_Requirement {
             measuredQnaCycle <= maxQnaCycle and
             configuredQuestionCount >= minQuestionCount
         }
-    }
 
-    requirement def BooleanConditionRequirementTemplate {
-        doc
-        /* Template: whenever {preconditionActive} holds, {conditionSatisfied} shall be true. */
-        attribute preconditionActive : Boolean;
-        attribute conditionSatisfied : Boolean;
-
-        assume constraint {
-            preconditionActive
-        }
-        require constraint {
-            conditionSatisfied
-        }
-    }
-
-    // =========================================================================
-    // Technical Safety Requirements (TSR Usages) - Derived from FSR-01 ~ FSR-07
-    // =========================================================================
-    requirement <'SYSR-01'> sysrTorqueComparison : BooleanConditionRequirementTemplate {
-        doc
-        /* Under {preconditionActive}, the L2 monitor shall satisfy {conditionSatisfied}:
-         * whenever {estimatedActualTorque} exceeds {permissibleTorque}, {excessReported}
-         * shall be set true.
-         */
-        subject ecu : EngineControlUnit;
-        attribute estimatedActualTorque : TorqueQuantity;
-        attribute permissibleTorque : TorqueQuantity;
-        attribute excessReported : Boolean;
-        attribute :>> conditionSatisfied =
-            estimatedActualTorque > permissibleTorque implies excessReported;
-
-        #derivation connection {
-            end #original requirement ::> fsr06_TorqueExcessSafeState;
-            end #derive requirement ::> sysrTorqueComparison;
-        }
-
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
-        @SourceRef {
-            document = "EGAS v6.0";
-            itemId = ("EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440", "EGAS-e441");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-06 (SG-01, EGAS-e83). Pilot derivation; underlying safety values are pending user approval (OI-07).";
-        }
-    }
-
-    requirement <'SYSR-02'> sysrExcessConfirmation : BooleanConditionRequirementTemplate {
-        doc
-        /* Under {preconditionActive}, the L2 monitor shall satisfy {conditionSatisfied}:
-         * {safeStateRequested} shall only be issued when {excessConfirmed} is true.
-         */
-        subject ecu : EngineControlUnit;
-        attribute excessConfirmed : Boolean;
-        attribute safeStateRequested : Boolean;
-        attribute :>> conditionSatisfied = safeStateRequested implies excessConfirmed;
-
-        #derivation connection {
-            end #original requirement ::> fsr06_TorqueExcessSafeState;
-            end #derive requirement ::> sysrExcessConfirmation;
-        }
-
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
-        @SourceRef {
-            document = "EGAS v6.0";
-            itemId = ("EGAS-e110", "EGAS-e439", "EGAS-e440", "EGAS-e441");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-06 (SG-01, EGAS-e83). EGAS requires detection and confirmation (SReq-06) without fixing a numeric confirmation time (OI-07).";
-        }
-    }
-
-    requirement <'SYSR-03'> sysrSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
-        doc
-        /* When {faultPresent} holds, the L2 reaction shall achieve {faultDetected} and
-         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti},
-         * while ensuring {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
-         */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
-        attribute opticalWarningIssued : Boolean;
-        attribute independentOfL1 : Boolean;
-
-        require constraint {
-            opticalWarningIssued and independentOfL1
-        }
-
-        #derivation connection {
-            end #original requirement ::> fsr06_TorqueExcessSafeState;
-            end #derive requirement ::> sysrSafeStateEnforcement;
-        }
-
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
-        @SourceRef {
-            document = "EGAS v6.0";
-            itemId = ("EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-06 (SG-01, EGAS-e83). SafeState selection and sg01Ftti are pilotAssumed (OI-07).";
-        }
-    }
-
-    requirement <'SYSR-04'> sysrControllerMonitoring : ControllerQnaMonitoringRequirementTemplate {
-        doc
-        /* When {faultPresent} holds, Level 3 monitoring shall achieve {faultDetected},
-         * {safeStateEntered} into {safeState}, and {independentOfL1L2} with
-         * {measuredFdti} <= {maxFdti}, {measuredFrti} <= {maxFrti},
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}, {measuredQnaCycle} <= {maxQnaCycle},
-         * and {configuredQuestionCount} >= {minQuestionCount}.
-         */
-        subject ecu : EngineControlUnit;
-        ref state :>> safeState [1] : FullCutOff;
-        attribute :>> maxFtti = sg01Ftti;
-        attribute :>> maxFdti = l3Fdti;
-        attribute :>> maxFrti = l3Frti;
-        attribute :>> maxQnaCycle = qnaCycleMax;
-        attribute :>> minQuestionCount = qnaQuestionCountMin;
-
-        #derivation connection {
+        #derivation connection sysr04FromFsr07 {
             end #original requirement ::> fsr07_FunctionControllerMonitoring;
             end #derive requirement ::> sysrControllerMonitoring;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -2013,68 +1796,64 @@ package EgasArch_Sysr_Requirement {
                 "EGAS-e128", "EGAS-e340", "EGAS-e369", "EGAS-e383"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-07 (SG-01, EGAS-e83). Q&A parameters are standard catalog entries; sg01Ftti, l3Fdti, and l3Frti are pilotAssumed (OI-07, OI-23, OI-24, A-19).";
-        }
     }
 
-    requirement <'SYSR-05'> sysrPedalSensorFaultDetection : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SYSR-05'> sysrPedalSensorFaultDetection
+        : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a pedal sensor channel fault {faultPresent} occurs on PVS1/PVS2, the ECU
          * shall achieve {faultDetected} via channel plausibility and {safeStateEntered}
-         * into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = (
+            fsr01_PedalSensorPlausibility, fsr03_SensorSystemFaultDetection
+        );
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
 
-        #derivation connection {
+        #derivation connection sysr05FromFsr01 {
             end #original requirement ::> fsr01_PedalSensorPlausibility;
             end #derive requirement ::> sysrPedalSensorFaultDetection;
         }
-        #derivation connection {
+        #derivation connection sysr05FromFsr03 {
             end #original requirement ::> fsr03_SensorSystemFaultDetection;
             end #derive requirement ::> sysrPedalSensorFaultDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e95", "EGAS-e105", "EGAS-e107", "EGAS-e445");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-01/FSR-03 (SG-01, EGAS-e83). Plausibility checking is required by EGAS (SReq-01, SReq-03); sg01Ftti is pilotAssumed (OI-07).";
-        }
     }
 
-    requirement <'SYSR-06'> sysrLimpHomeTorqueLimit : TorqueLimitRequirementTemplate {
+    #tsr requirement <'SYSR-06'> sysrLimpHomeTorqueLimit {
         doc
         /* Under {limitConditionActive} (pedal fault status set and limp-home mode in
          * {safeState}), L1 control shall limit {deliveredTorque} so that
          * {deliveredTorque} <= {maxPermissibleTorque} (EGAS 11.1.1).
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxPermissibleTorque = limpHomeTorqueLimit;
-        ref state safeState : TorqueLimited [1];
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr03_SensorSystemFaultDetection;
+        :>> asil = AsilLevel::B;
+        attribute limitConditionActive : Boolean;
+        attribute deliveredTorque : TorqueQuantity;
+        attribute maxPermissibleTorque : TorqueQuantity = limpHomeTorqueLimit;
+        ref state :>> safeState [1] : TorqueLimited;
 
-        #derivation connection {
+        assume constraint {
+            limitConditionActive
+        }
+        require constraint {
+            deliveredTorque <= maxPermissibleTorque
+        }
+
+        #derivation connection sysr06FromFsr03 {
             end #original requirement ::> fsr03_SensorSystemFaultDetection;
             end #derive requirement ::> sysrLimpHomeTorqueLimit;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -2084,74 +1863,60 @@ package EgasArch_Sysr_Requirement {
                 "EGAS-e463", "EGAS-e464", "EGAS-e465"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-03 (SG-01, EGAS-e83). EGAS gives no numeric limp-home torque limit; limpHomeTorqueLimit is pilotAssumed (OI-10).";
-        }
     }
 
-    requirement <'SYSR-07'> sysrThrottleSensorFaultDetection
+    #tsr requirement <'SYSR-07'> sysrThrottleSensorFaultDetection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a throttle position sensor fault {faultPresent} occurs on TPS1/TPS2, the L2
          * monitor shall achieve {faultDetected} via engine sensor plausibility and
-         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = (
+            fsr02_ThrottleSensorPlausibility, fsr03_SensorSystemFaultDetection
+        );
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
 
-        #derivation connection {
+        #derivation connection sysr07FromFsr02 {
             end #original requirement ::> fsr02_ThrottleSensorPlausibility;
             end #derive requirement ::> sysrThrottleSensorFaultDetection;
         }
-        #derivation connection {
+        #derivation connection sysr07FromFsr03 {
             end #original requirement ::> fsr03_SensorSystemFaultDetection;
             end #derive requirement ::> sysrThrottleSensorFaultDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e107", "EGAS-e112", "EGAS-e468");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from FSR-02/FSR-03 (SG-01, EGAS-e83). TPS plausibility is required by EGAS (SReq-02, SReq-03); sg01Ftti is pilotAssumed (OI-07).";
-        }
     }
 
-    requirement <'SYSR-08'> sysrExternalTorqueRequestProtection
+    #tsr requirement <'SYSR-08'> sysrExternalTorqueRequestProtection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a faulty or missing external torque-increasing request {faultPresent} occurs,
          * the ECU shall achieve {faultDetected}, ensure {faultyRequestInhibited}, and reach
-         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr04_ExternalTorqueRequestProtection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute faultyRequestInhibited : Boolean;
 
         require constraint {
             faultyRequestInhibited
         }
 
-        #derivation connection {
+        #derivation connection sysr08FromFsr04 {
             end #original requirement ::> fsr04_ExternalTorqueRequestProtection;
             end #derive requirement ::> sysrExternalTorqueRequestProtection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -2159,23 +1924,21 @@ package EgasArch_Sysr_Requirement {
                 "EGAS-e508", "EGAS-e509"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and external request inhibition are given by EGAS (SReq-04, 11.1.3, 11.2); sg01Ftti is pilotAssumed (OI-07).";
-        }
     }
 
-    requirement <'SYSR-09'> sysrActuatorErrorDetection : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SYSR-09'> sysrActuatorErrorDetection
+        : FttiSafetyReactionRequirementTemplate {
         doc
         /* When an actuator fault {faultPresent} (throttle regulator/clamping/output-stage
          * or fuel quantity error) occurs, the ECU shall achieve {faultDetected}, enforce
          * {irreversibleIcoActive} and {throttleCurrentless}, and reach {safeStateEntered}
-         * into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr05_ActuatorErrorDetection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : FuelCutOff;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute irreversibleIcoActive : Boolean;
         attribute throttleCurrentless : Boolean;
 
@@ -2183,16 +1946,11 @@ package EgasArch_Sysr_Requirement {
             irreversibleIcoActive and throttleCurrentless
         }
 
-        #derivation connection {
+        #derivation connection sysr09FromFsr05 {
             end #original requirement ::> fsr05_ActuatorErrorDetection;
             end #derive requirement ::> sysrActuatorErrorDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -2200,24 +1958,19 @@ package EgasArch_Sysr_Requirement {
                 "EGAS-e492", "EGAS-e493"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and irreversible ICO / currentless throttle reaction are given by EGAS (SReq-05, 11.1.2); sg01Ftti is pilotAssumed (OI-07).";
-        }
     }
 
     // =========================================================================
     // Nominal & Arbitration System Requirements (SYSR Usages) - From Shr-01~03, 05
     // (Note: Shr-04 is a process compliance requirement and has no runtime SYSR.)
     // =========================================================================
-    requirement <'SYSR-10'> sysrBrakeOverrideTorque : ResponseTimeRequirementTemplate {
+    #syr requirement <'SYSR-10'> sysrBrakeOverrideTorque : ResponseTimeRequirementTemplate {
         doc
         /* Under {preconditionActive} (moving vehicle with overlapping brake and propulsion
          * demand), torque arbitration shall ensure {brakePriorityOrderIndependent} and
          * {propulsionLimited} with {measuredResponseTime} <= {maxResponseTime} (EGAS 10.1.2.4).
          */
-        subject egas : EgasSystem;
+        subject egas :> egasContext.egas;
         attribute :>> maxResponseTime = interventionResponseBudget;
         attribute brakePriorityOrderIndependent : Boolean;
         attribute propulsionLimited : Boolean;
@@ -2226,7 +1979,7 @@ package EgasArch_Sysr_Requirement {
             brakePriorityOrderIndependent and propulsionLimited
         }
 
-        #derivation connection {
+        #derivation connection sysr10FromShr05 {
             end #original requirement ::> BrakeOverrideRequirement;
             end #derive requirement ::> sysrBrakeOverrideTorque;
         }
@@ -2235,30 +1988,30 @@ package EgasArch_Sysr_Requirement {
             document = "EGAS v6.0";
             itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Aligned with Shr-05 (nominal arbitration requirement). Brake priority is given by EGAS (10.1.2.4); interventionResponseBudget is pilotAssumed.";
-        }
     }
 
-    requirement <'SYSR-11'> sysrArbitrationPriority : BooleanConditionRequirementTemplate {
+    #syr requirement <'SYSR-11'> sysrArbitrationPriority {
         doc
-        /* Whenever {preconditionActive} ({safetyOrBrakeActive}) holds, torque arbitration
-         * shall ensure {conditionSatisfied} ({driverDemandOverridden}) so that safety
-         * reactions and brake override take priority over nominal driver torque demand.
+        /* Whenever {safetyOrBrakeActive} holds, torque arbitration shall ensure
+         * {driverDemandOverridden} so that safety reactions and brake override take
+         * priority over nominal driver torque demand.
          */
-        subject egas : EgasSystem;
+        subject egas :> egasContext.egas;
         attribute safetyOrBrakeActive : Boolean;
         attribute driverDemandOverridden : Boolean;
-        attribute :>> preconditionActive = safetyOrBrakeActive;
-        attribute :>> conditionSatisfied = driverDemandOverridden;
 
-        #derivation connection {
+        assume constraint {
+            safetyOrBrakeActive
+        }
+        require constraint {
+            driverDemandOverridden
+        }
+
+        #derivation connection sysr11FromShr03 {
             end #original requirement ::> PedalResponseRequirement;
             end #derive requirement ::> sysrArbitrationPriority;
         }
-        #derivation connection {
+        #derivation connection sysr11FromShr05 {
             end #original requirement ::> BrakeOverrideRequirement;
             end #derive requirement ::> sysrArbitrationPriority;
         }
@@ -2266,20 +2019,15 @@ package EgasArch_Sysr_Requirement {
         @SourceRef {
             document = "Legacy SYSR-18";
         }
-        @ValueStatus {
-            status = ValueStatusKind::project;
-            rationale =
-                "Derived requirement without a numeric value; the legacy priority levels are not carried over.";
-        }
     }
 
-    requirement <'SYSR-12'> sysrInterventionReduction : ResponseTimeRequirementTemplate {
+    #syr requirement <'SYSR-12'> sysrInterventionReduction : ResponseTimeRequirementTemplate {
         doc
         /* Under {preconditionActive} (valid nominal external ECU torque reduction request),
          * the system shall ensure {propulsionCommandsReduced} (air, fuel, ignition) with
          * {measuredResponseTime} <= {maxResponseTime}.
          */
-        subject egas : EgasSystem;
+        subject egas :> egasContext.egas;
         attribute :>> maxResponseTime = interventionResponseBudget;
         attribute propulsionCommandsReduced : Boolean;
 
@@ -2287,7 +2035,7 @@ package EgasArch_Sysr_Requirement {
             propulsionCommandsReduced
         }
 
-        #derivation connection {
+        #derivation connection sysr12FromShr02 {
             end #original requirement ::> TorqueInterventionRequirement;
             end #derive requirement ::> sysrInterventionReduction;
         }
@@ -2295,30 +2043,30 @@ package EgasArch_Sysr_Requirement {
         @SourceRef {
             document = "Legacy SYSR-03";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The response budget is the pilotAssumed catalog entry interventionResponseBudget (OI-09).";
-        }
     }
 
-    requirement <'SYSR-13'> sysrInterventionRelease : BooleanConditionRequirementTemplate {
+    #syr requirement <'SYSR-13'> sysrInterventionRelease {
         doc
-        /* Whenever {preconditionActive} ({interventionReleased}) holds after external
-         * intervention or brake override, the system shall satisfy {conditionSatisfied}
-         * ({returnedToDriverDemand}) to resume normalDriving.driverDemand.
+        /* Whenever {interventionReleased} holds after external intervention or brake
+         * override, the system shall ensure {returnedToDriverDemand} to resume
+         * normalDriving.driverDemand.
          */
-        subject egas : EgasSystem;
+        subject egas :> egasContext.egas;
         attribute interventionReleased : Boolean;
         attribute returnedToDriverDemand : Boolean;
-        attribute :>> preconditionActive = interventionReleased;
-        attribute :>> conditionSatisfied = returnedToDriverDemand;
 
-        #derivation connection {
+        assume constraint {
+            interventionReleased
+        }
+        require constraint {
+            returnedToDriverDemand
+        }
+
+        #derivation connection sysr13FromShr02 {
             end #original requirement ::> TorqueInterventionRequirement;
             end #derive requirement ::> sysrInterventionRelease;
         }
-        #derivation connection {
+        #derivation connection sysr13FromShr05 {
             end #original requirement ::> BrakeOverrideRequirement;
             end #derive requirement ::> sysrInterventionRelease;
         }
@@ -2326,20 +2074,15 @@ package EgasArch_Sysr_Requirement {
         @SourceRef {
             document = "Legacy SYSR-19";
         }
-        @ValueStatus {
-            status = ValueStatusKind::project;
-            rationale =
-                "Derived requirement without a numeric value; the legacy reset timing is not carried over.";
-        }
     }
 
-    requirement <'SYSR-14'> sysrPedalOutputResponse : ResponseTimeRequirementTemplate {
+    #syr requirement <'SYSR-14'> sysrPedalOutputResponse : ResponseTimeRequirementTemplate {
         doc
         /* Under {preconditionActive} (accelerator pedal input in normal driving), the
          * system shall output air and fuel commands within
          * {measuredResponseTime} <= {maxResponseTime} while {safetyReactionsTakePriority} holds.
          */
-        subject egas : EgasSystem;
+        subject egas :> egasContext.egas;
         attribute :>> maxResponseTime = pedalResponseBudget;
         attribute safetyReactionsTakePriority : Boolean;
 
@@ -2347,7 +2090,7 @@ package EgasArch_Sysr_Requirement {
             safetyReactionsTakePriority
         }
 
-        #derivation connection {
+        #derivation connection sysr14FromShr03 {
             end #original requirement ::> PedalResponseRequirement;
             end #derive requirement ::> sysrPedalOutputResponse;
         }
@@ -2355,22 +2098,26 @@ package EgasArch_Sysr_Requirement {
         @SourceRef {
             document = "Legacy SYSR-13";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The response budget is the pilotAssumed catalog entry pedalResponseBudget (OI-09); the ride comfort jerk is demoted.";
-        }
     }
 
-    requirement <'SYSR-15'> sysrSteadyStateTracking : TrackingErrorRequirementTemplate {
+    #syr requirement <'SYSR-15'> sysrSteadyStateTracking {
         doc
         /* Under {inSteadyState}, the delivered torque tracking error {measuredError}
          * shall not exceed {maxError}.
          */
-        subject egas : EgasSystem;
-        attribute :>> maxError = steadyStateTrackingLimit;
+        subject egas :> egasContext.egas;
+        attribute inSteadyState : Boolean;
+        attribute measuredError : PercentQuantity;
+        attribute maxError : PercentQuantity = steadyStateTrackingLimit;
 
-        #derivation connection {
+        assume constraint {
+            inSteadyState
+        }
+        require constraint {
+            measuredError <= maxError
+        }
+
+        #derivation connection sysr15FromShr01 {
             end #original requirement ::> SteadyStatePrecisionRequirement;
             end #derive requirement ::> sysrSteadyStateTracking;
         }
@@ -2378,230 +2125,189 @@ package EgasArch_Sysr_Requirement {
         @SourceRef {
             document = "Legacy SHR-02-1";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The tracking limit is the pilotAssumed catalog entry steadyStateTrackingLimit (OI-09).";
-        }
     }
 
     // =========================================================================
     // Additional Gap-Closure TSR Usages (Identified from 03_2 FSRs & 03_4 Behavior)
     // =========================================================================
-    requirement <'SYSR-16'> sysrPedalRedundantSignals : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SYSR-16'> sysrPedalRedundantSignals {
         doc
-        /* Under {preconditionActive}, the accelerator pedal assembly shall satisfy
-         * {conditionSatisfied}: {dualChannelPvsProvided} and {plausibilityCheckable}
-         * hold for PVS1/PVS2 signals (EGAS SReq-01).
+        /* The accelerator pedal assembly shall ensure {dualChannelPvsProvided} and
+         * {plausibilityCheckable} hold for PVS1/PVS2 signals (EGAS SReq-01).
          */
-        subject pedal : AccelerationPedal;
+        subject pedal :> egasContext.egas.accelerationPedal;
+        :>> functionalSafetyRequirement = fsr01_PedalSensorPlausibility;
+        :>> asil = AsilLevel::B;
         attribute dualChannelPvsProvided : Boolean;
         attribute plausibilityCheckable : Boolean;
-        attribute :>> conditionSatisfied = dualChannelPvsProvided and plausibilityCheckable;
 
-        #derivation connection {
+        require constraint {
+            dualChannelPvsProvided and plausibilityCheckable
+        }
+
+        #derivation connection sysr16FromFsr01 {
             end #original requirement ::> fsr01_PedalSensorPlausibility;
             end #derive requirement ::> sysrPedalRedundantSignals;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e95", "EGAS-e105");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Redundant plausibility-checkable pedal sensor signals and ASIL B allocation are directly given by EGAS (SReq-01).";
-        }
     }
 
-    requirement <'SYSR-17'> sysrThrottleRedundantSignals : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SYSR-17'> sysrThrottleRedundantSignals {
         doc
-        /* Under {preconditionActive} (gasoline air-measured system), the throttle valve
-         * assembly shall satisfy {conditionSatisfied}: {dualChannelTpsProvided} and
-         * {plausibilityCheckable} hold for TPS1/TPS2 position feedback (EGAS SReq-02).
+        /* For gasoline air-measured systems, the throttle valve assembly shall ensure
+         * {dualChannelTpsProvided} and {plausibilityCheckable} hold for TPS1/TPS2
+         * position feedback (EGAS SReq-02).
          */
-        subject throttle : ThrottleValve;
+        subject throttle :> egasContext.egas.throttleValve;
+        :>> functionalSafetyRequirement = fsr02_ThrottleSensorPlausibility;
+        :>> asil = AsilLevel::B;
         attribute dualChannelTpsProvided : Boolean;
         attribute plausibilityCheckable : Boolean;
-        attribute :>> conditionSatisfied = dualChannelTpsProvided and plausibilityCheckable;
 
-        #derivation connection {
+        require constraint {
+            dualChannelTpsProvided and plausibilityCheckable
+        }
+
+        #derivation connection sysr17FromFsr02 {
             end #original requirement ::> fsr02_ThrottleSensorPlausibility;
             end #derive requirement ::> sysrThrottleRedundantSignals;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e112");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Redundant plausibility-checkable throttle position signals and ASIL B allocation are directly given by EGAS (SReq-02).";
-        }
     }
 
-    requirement <'SYSR-18'> sysrBrakeAndCruiseSensorFaultDetection
+    #tsr requirement <'SYSR-18'> sysrBrakeAndCruiseSensorFaultDetection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a brake switch or cruise control lever sensor fault {faultPresent} occurs,
          * the ECU shall achieve {faultDetected} via plausibility checks, enforce
          * {cruiseControlSwitchedOff}, and reach {safeStateEntered} into {safeState}
-         * within {measuredFdti} + {measuredFrti} <= {maxFtti} (EGAS SReq-03).
+         * within {measuredFdti} + {measuredFrti} <= {ftti} (EGAS SReq-03).
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr03_SensorSystemFaultDetection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute cruiseControlSwitchedOff : Boolean;
 
         require constraint {
             cruiseControlSwitchedOff
         }
 
-        #derivation connection {
+        #derivation connection sysr18FromFsr03 {
             end #original requirement ::> fsr03_SensorSystemFaultDetection;
             end #derive requirement ::> sysrBrakeAndCruiseSensorFaultDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e107", "EGAS-e504", "EGAS-e505", "EGAS-e506");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and brake/cruise sensor fault reaction (CC switch-off) are given by EGAS (SReq-03); sg01Ftti is pilotAssumed (OI-07).";
-        }
     }
 
-    requirement <'SYSR-19'> sysrIgnitionOffSafeEngineStop : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SYSR-19'> sysrIgnitionOffSafeEngineStop {
         doc
-        /* Whenever {preconditionActive} ({terminal15Off}) occurs, the ECU shall satisfy
-         * {conditionSatisfied}: {independentSafeEngineStop} and {offStateEntered}
-         * shall hold independently of L1 control (EGAS SReq-06).
+        /* Whenever {terminal15Off} occurs, the ECU shall ensure {independentSafeEngineStop}
+         * and {offStateEntered} hold independently of L1 control (EGAS SReq-06).
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
         attribute terminal15Off : Boolean;
         attribute independentSafeEngineStop : Boolean;
         attribute offStateEntered : Boolean;
-        attribute :>> preconditionActive = terminal15Off;
-        attribute :>> conditionSatisfied = independentSafeEngineStop and offStateEntered;
 
-        #derivation connection {
+        assume constraint {
+            terminal15Off
+        }
+        require constraint {
+            independentSafeEngineStop and offStateEntered
+        }
+
+        #derivation connection sysr19FromFsr06 {
             end #original requirement ::> fsr06_TorqueExcessSafeState;
             end #derive requirement ::> sysrIgnitionOffSafeEngineStop;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e110", "EGAS-e497", "EGAS-e502", "EGAS-e503");
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Independent safe engine stop on ignition off (T15=off) is directly required by EGAS (SReq-06, FSR-06, 03_4 IgnitionOffEvent).";
-        }
     }
 
-    requirement <'SYSR-20'> sysrPowerAndProgrammingMonitoring
+    #tsr requirement <'SYSR-20'> sysrPowerAndProgrammingMonitoring
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a programming integrity or power-supply fault {faultPresent} occurs, the
          * ECU safety concept shall achieve {faultDetected}, enforce {bootBlockOrShutoffActive},
          * and reach {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {maxFtti} (EGAS SReq-06).
+         * {measuredFdti} + {measuredFrti} <= {ftti} (EGAS SReq-06).
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
         attribute bootBlockOrShutoffActive : Boolean;
 
         require constraint {
             bootBlockOrShutoffActive
         }
 
-        #derivation connection {
+        #derivation connection sysr20FromFsr06 {
             end #original requirement ::> fsr06_TorqueExcessSafeState;
             end #derive requirement ::> sysrPowerAndProgrammingMonitoring;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e110", "EGAS-e498", "EGAS-e499", "EGAS-e500", "EGAS-e501");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Programming and power-supply monitoring with boot block / shutoff is given by EGAS (SReq-06); sg01Ftti is pilotAssumed (OI-07).";
-        }
     }
 
-    requirement <'SYSR-21'> sysrSafeStateEscalation : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SYSR-21'> sysrSafeStateEscalation : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a higher-severity fault {faultPresent} (actuator cut-off fault or controller
          * integrity fault) occurs while already in a lower safe state, the ECU shall achieve
          * {faultDetected}, ensure {monotonicEscalationEnforced}, and reach {safeStateEntered}
-         * into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = (
+            fsr05_ActuatorErrorDetection, fsr06_TorqueExcessSafeState,
+            fsr07_FunctionControllerMonitoring
+        );
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
         attribute monotonicEscalationEnforced : Boolean;
 
         require constraint {
             monotonicEscalationEnforced
         }
 
-        #derivation connection {
+        #derivation connection sysr21FromFsr05 {
             end #original requirement ::> fsr05_ActuatorErrorDetection;
             end #derive requirement ::> sysrSafeStateEscalation;
         }
-        #derivation connection {
+        #derivation connection sysr21FromFsr06 {
             end #original requirement ::> fsr06_TorqueExcessSafeState;
             end #derive requirement ::> sysrSafeStateEscalation;
         }
-        #derivation connection {
+        #derivation connection sysr21FromFsr07 {
             end #original requirement ::> fsr07_FunctionControllerMonitoring;
             end #derive requirement ::> sysrSafeStateEscalation;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e87", "EGAS-e109", "EGAS-e110", "EGAS-e111", "EGAS-e127");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Derived from staged safe-state escalation in 03_4 EgasBehavior (TorqueLimited -> FuelCutOff -> FullCutOff); sg01Ftti is pilotAssumed (OI-07, OI-24).";
         }
     }
 
@@ -2675,112 +2381,101 @@ package EgasArch_Sysr_Requirement {
 package EgasArch_Sysr_L2Monitor {
     private import RequirementDerivation::*;
     private import ScalarValues::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Metadata::AbstractionLayer;
+    private import EgasArch_Common_Metadata::SourceRef;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
-    private import EgasArch_Ctx_Context::EngineControlUnit;
+    private import EgasArch_Ctx_Context::egasContext;
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
-    private import EgasArch_Sysr_Requirement::BooleanConditionRequirementTemplate;
-    private import EgasArch_Sysr_Requirement::FttiSafetyReactionRequirementTemplate;
-    private import EgasArch_Sysr_Requirement::sysrTorqueComparison;
-    private import EgasArch_Sysr_Requirement::sysrExcessConfirmation;
-    private import EgasArch_Sysr_Requirement::sysrSafeStateEnforcement;
-    private import EgasArch_Sysr_Requirement::sysrThrottleSensorFaultDetection;
-    private import EgasArch_Sysr_Requirement::sysrExternalTorqueRequestProtection;
-    private import EgasArch_Sysr_Requirement::sysrActuatorErrorDetection;
+    private import EgasArch_Shr_Fsr::*;
+    private import EgasArch_Sysr_Requirement::*;
 
     // =========================================================================
     // SPES 2020 Abstraction Layer 1 (SUD: l2Monitor inside EngineControlUnit)
-    // Reuses formal requirement templates from EgasArch_Sysr_Requirement and
-    // declares #derivation connections inside each SUD requirement usage.
+    // Uses #tsr & FttiSafetyReactionRequirementTemplate from
+    // FunctionalSafetySemanticLibrary and declares named #derivation
+    // connections inside each SUD requirement usage.
     // =========================================================================
-    requirement <'SUD-L2-01'> sudTorqueComparison : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SUD-L2-01'> sudTorqueComparison {
         doc
-        /* Under {preconditionActive}, the L2 monitor shall satisfy {conditionSatisfied}:
-         * whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
-         * position, {excessJudged} shall be set true.
+        /* Whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
+         * position, the L2 monitor shall set {excessJudged} to true.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
         attribute estimatedActualTorque : TorqueQuantity;
         attribute permissibleTorque : TorqueQuantity;
         attribute excessJudged : Boolean;
-        attribute :>> conditionSatisfied =
-            estimatedActualTorque > permissibleTorque implies excessJudged;
 
-        #derivation connection {
+        assume constraint {
+            estimatedActualTorque > permissibleTorque
+        }
+        require constraint {
+            excessJudged
+        }
+
+        #derivation connection sudL201FromSysr01 {
             end #original requirement ::> sysrTorqueComparison;
             end #derive requirement ::> sudTorqueComparison;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440", "EGAS-e441");
         }
-        @ValueStatus {
-            status = ValueStatusKind::reviewed;
-            rationale =
-                "ASIL B is inherited from sysrTorqueComparison (FSR-06, SG-01, EGAS-e83); the split into Layer 1 SUD requirements is a pilot derivation approved by A-18.";
-        }
     }
 
-    requirement <'SUD-L2-02'> sudExcessConfirmation : BooleanConditionRequirementTemplate {
+    #tsr requirement <'SUD-L2-02'> sudExcessConfirmation {
         doc
-        /* Whenever {preconditionActive} ({excessJudged}) holds, the L2 monitor shall
-         * satisfy {conditionSatisfied}: {excessConfirmed} is asserted when
-         * {elapsedExcessDuration} >= {confirmationTime} (catalog candidate
+        /* Whenever {excessJudged} holds, the L2 monitor shall assert {excessConfirmed}
+         * when {elapsedExcessDuration} >= {confirmationTime} (catalog candidate
          * sudConfirmationTime, part of p1Fdti), and {safeStateRequested} shall only be
          * issued when {excessConfirmed} is true.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
         attribute excessJudged : Boolean;
         attribute elapsedExcessDuration : DurationQuantity;
         attribute confirmationTime : DurationQuantity;
         attribute excessConfirmed : Boolean;
         attribute safeStateRequested : Boolean;
-        attribute :>> preconditionActive = excessJudged;
-        attribute :>> conditionSatisfied =
-            (elapsedExcessDuration >= confirmationTime implies excessConfirmed) and
-            (safeStateRequested implies excessConfirmed);
 
-        #derivation connection {
+        assume constraint {
+            excessJudged
+        }
+        require constraint {
+            (elapsedExcessDuration >= confirmationTime implies excessConfirmed) and
+            (safeStateRequested implies excessConfirmed)
+        }
+
+        #derivation connection sudL202FromSysr02 {
             end #original requirement ::> sysrExcessConfirmation;
             end #derive requirement ::> sudExcessConfirmation;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e110", "EGAS-e439", "EGAS-e440", "EGAS-e441");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrExcessConfirmation (FSR-06, SG-01, EGAS-e83); EGAS gives no confirmation time; sudConfirmationTime is a pilot candidate. Not approved (A-18, A-19).";
-        }
     }
 
-    requirement <'SUD-L2-03'> sudSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SUD-L2-03'> sudSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a confirmed L2 fault {faultPresent} occurs, the L2 reaction path shall
          * achieve {faultDetected} and {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}, while ensuring
+         * {measuredFdti} + {measuredFrti} <= {ftti}, while ensuring
          * {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
         attribute opticalWarningIssued : Boolean;
         attribute independentOfL1 : Boolean;
 
@@ -2788,76 +2483,62 @@ package EgasArch_Sysr_L2Monitor {
             opticalWarningIssued and independentOfL1
         }
 
-        #derivation connection {
+        #derivation connection sudL203FromSysr03 {
             end #original requirement ::> sysrSafeStateEnforcement;
             end #derive requirement ::> sudSafeStateEnforcement;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e52", "EGAS-e87", "EGAS-e110", "EGAS-e127");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrSafeStateEnforcement (FSR-06, SG-01, EGAS-e83); safeState selection and sg01Ftti are pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'SUD-L2-04'> sudThrottleSensorFaultDetection
+    #tsr requirement <'SUD-L2-04'> sudThrottleSensorFaultDetection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a TPS1/TPS2 fault {faultPresent} occurs, the L2 monitor shall ensure
          * {tpsChannelsPlausibilityChecked}, achieve {faultDetected}, and reach
-         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
-        attribute :>> maxFtti = sg01Ftti;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = (
+            fsr02_ThrottleSensorPlausibility, fsr03_SensorSystemFaultDetection
+        );
+        :>> asil = AsilLevel::B;
+        attribute :>> ftti = sg01Ftti;
         attribute tpsChannelsPlausibilityChecked : Boolean;
 
         require constraint {
             tpsChannelsPlausibilityChecked
         }
 
-        #derivation connection {
+        #derivation connection sudL204FromSysr07 {
             end #original requirement ::> sysrThrottleSensorFaultDetection;
             end #derive requirement ::> sudThrottleSensorFaultDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e107", "EGAS-e112", "EGAS-e468");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrThrottleSensorFaultDetection (FSR-02/FSR-03, SG-01, EGAS-e83); confirmation timing and sg01Ftti are pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'SUD-L2-05'> sudExternalTorqueRequestProtection
+    #tsr requirement <'SUD-L2-05'> sudExternalTorqueRequestProtection
         : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a faulty or missing external ECU torque-increasing request {faultPresent}
          * occurs, the L2 monitor shall ensure {transmissionPathAndActualityChecked} and
          * {faultyRequestInhibited}, achieve {faultDetected}, and reach {safeStateEntered}
-         * into {safeState} within {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr04_ExternalTorqueRequestProtection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute transmissionPathAndActualityChecked : Boolean;
         attribute faultyRequestInhibited : Boolean;
 
@@ -2865,16 +2546,11 @@ package EgasArch_Sysr_L2Monitor {
             transmissionPathAndActualityChecked and faultyRequestInhibited
         }
 
-        #derivation connection {
+        #derivation connection sudL205FromSysr08 {
             end #original requirement ::> sysrExternalTorqueRequestProtection;
             end #derive requirement ::> sudExternalTorqueRequestProtection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
@@ -2883,23 +2559,21 @@ package EgasArch_Sysr_L2Monitor {
                 "EGAS-e508", "EGAS-e509"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrExternalTorqueRequestProtection (FSR-04, SG-01, EGAS-e83); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
-    requirement <'SUD-L2-06'> sudActuatorErrorDetection : FttiSafetyReactionRequirementTemplate {
+    #tsr requirement <'SUD-L2-06'> sudActuatorErrorDetection
+        : FttiSafetyReactionRequirementTemplate {
         doc
         /* When a throttle-valve or fuel-quantity actuator fault {faultPresent} occurs,
          * the L2 monitor shall achieve {faultDetected}, enforce {irreversibleIcoActive}
          * and {throttleCurrentless}, and reach {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {maxFtti}.
+         * {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
+        :>> functionalSafetyRequirement = fsr05_ActuatorErrorDetection;
+        :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : FuelCutOff;
-        attribute :>> maxFtti = sg01Ftti;
+        attribute :>> ftti = sg01Ftti;
         attribute irreversibleIcoActive : Boolean;
         attribute throttleCurrentless : Boolean;
 
@@ -2907,16 +2581,11 @@ package EgasArch_Sysr_L2Monitor {
             irreversibleIcoActive and throttleCurrentless
         }
 
-        #derivation connection {
+        #derivation connection sudL206FromSysr09 {
             end #original requirement ::> sysrActuatorErrorDetection;
             end #derive requirement ::> sudActuatorErrorDetection;
         }
 
-        @SafetyRequirementData {
-            level = SafetyRequirementLevel::TSR;
-            asil = AsilLevel::B;
-            asilOrigin = AsilOrigin::inherited;
-        }
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
@@ -2924,11 +2593,6 @@ package EgasArch_Sysr_L2Monitor {
                 "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489", "EGAS-e490", "EGAS-e491",
                 "EGAS-e492", "EGAS-e493"
             );
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B is inherited from sysrActuatorErrorDetection (FSR-05, SG-01, EGAS-e83); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
         }
     }
 } // package EgasArch_Sysr_L2Monitor

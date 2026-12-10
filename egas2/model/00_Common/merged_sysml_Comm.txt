@@ -12,7 +12,6 @@ package EgasArch_Common_Calc {
 ##EgasArch_Common_Catalog_EgasStandard.sysml##
 package EgasArch_Common_Catalog_EgasStandard {
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
     private import EgasArch_Common_Metadata::*;
     private import ScalarValues::*;
     private import SI::*;
@@ -22,20 +21,12 @@ package EgasArch_Common_Catalog_EgasStandard {
             document = "EGAS v6.0";
             itemId = "EGAS-e369";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Maximum Q&A repetition interval specified by EGAS.";
-        }
     }
 
     attribute qnaQuestionCountMin : Integer = 10 {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e340", "EGAS-e383");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Minimum number of Q&A questions specified by EGAS.";
         }
     }
 
@@ -44,20 +35,12 @@ package EgasArch_Common_Catalog_EgasStandard {
             document = "EGAS v6.0";
             itemId = "EGAS-e435";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Example benchmark only; not a generally applicable response-time limit.";
-        }
     }
 
     attribute shutdownPathTestIntervalDriveCycles : Integer = 1 {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = "EGAS-e403";
-        }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Shutdown-path test is performed once per driving cycle.";
         }
     }
 
@@ -66,11 +49,6 @@ package EgasArch_Common_Catalog_EgasStandard {
             document = "EGAS v6.0";
             itemId = "EGAS-e642";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Full ROM integrity test is performed before startup once per driving cycle.";
-        }
     }
 
     attribute engineStartRequiresSuccessfulShutdownPathTest : Boolean = true {
@@ -78,59 +56,36 @@ package EgasArch_Common_Catalog_EgasStandard {
             document = "EGAS v6.0";
             itemId = "EGAS-e404";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Engine operation is permitted only after the shutdown-path test succeeds.";
-        }
     }
 } // package EgasArch_Common_Catalog_EgasStandard
 
 ##EgasArch_Common_Catalog_RequirementTargets.sysml##
 package EgasArch_Common_Catalog_RequirementTargets {
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
     private import EgasArch_Common_Metadata::*;
     private import SI::*;
 
     attribute steadyStateTrackingLimit : PercentQuantity = 5.0 as PercentQuantity {
         @SourceRef { document = "Legacy SHR-02-1 (Tier 1 supplier interview)"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "EGAS gives no limit; 5 percent is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
-        }
     }
 
     attribute interventionResponseBudget : DurationQuantity = 50 [milli * s] {
         @SourceRef { document = "Legacy SHR-04 (chassis control meeting minutes)"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "EGAS gives no budget; 50 ms is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
-        }
     }
 
     attribute pedalResponseBudget : DurationQuantity = 100 [milli * s] {
         @SourceRef { document = "Legacy SHR-08 (vehicle dynamics and ergonomics guidelines)"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "EGAS gives no budget; 100 ms is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
-        }
     }
 
     attribute limpHomeTorqueLimit : TorqueQuantity = 50 [N * m] {
-        @SourceRef { document = "EGAS v6.0"; itemId = (
-            "EGAS-e445", "EGAS-e446", "EGAS-e447", "EGAS-e448", "EGAS-e449",
-            "EGAS-e450", "EGAS-e451", "EGAS-e452", "EGAS-e453", "EGAS-e454",
-            "EGAS-e455", "EGAS-e456", "EGAS-e457", "EGAS-e458", "EGAS-e459",
-            "EGAS-e460", "EGAS-e461", "EGAS-e462", "EGAS-e463", "EGAS-e464",
-            "EGAS-e465"
-        ); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "EGAS 11.1.1 requires a limited torque but gives no value; 50 N*m is a pilot value chosen by the AI at the T16 Gate-F on user request and not approved.";
+        @SourceRef {
+            document = "EGAS v6.0";
+            itemId = (
+                "EGAS-e445", "EGAS-e446", "EGAS-e447", "EGAS-e448", "EGAS-e449", "EGAS-e450",
+                "EGAS-e451", "EGAS-e452", "EGAS-e453", "EGAS-e454", "EGAS-e455", "EGAS-e456",
+                "EGAS-e457", "EGAS-e458", "EGAS-e459", "EGAS-e460", "EGAS-e461", "EGAS-e462",
+                "EGAS-e463", "EGAS-e464", "EGAS-e465",
+            );
         }
     }
 } // package EgasArch_Common_Catalog_RequirementTargets
@@ -138,7 +93,7 @@ package EgasArch_Common_Catalog_RequirementTargets {
 ##EgasArch_Common_Catalog_SafetyTargets.sysml##
 package EgasArch_Common_Catalog_SafetyTargets {
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Metadata::*;
     private import SI::*;
     private import EgasArch_Common_Catalog_EgasStandard::torqueMonitorDetectionReactionBenchmark;
@@ -150,21 +105,12 @@ package EgasArch_Common_Catalog_SafetyTargets {
             document = "EGAS v6.0";
             itemId = "EGAS-e83";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "ASIL B is assigned to SZ-01 by EGAS.";
-        }
     }
 
     attribute sg01Ftti : DurationQuantity = 1 [s] {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = "EGAS-e87";
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "EGAS requires a safe-state transition within a permissible time but gives no FTTI value; 1 s is a pilot value chosen by the AI at the T16 Gate-F on user request, above the 500 ms detection and reaction benchmark, and not approved.";
         }
     }
 
@@ -175,11 +121,6 @@ package EgasArch_Common_Catalog_SafetyTargets {
             document = "EGAS v6.0";
             itemId = "EGAS-e435";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The pilot reads the EGAS detection and reaction benchmark as the fault detection time; with the pilot FRTI and FTTI the budget is a self-fulfilling assumption, not approved.";
-        }
     }
 
     attribute p1Frti : DurationQuantity = 300 [milli * s] {
@@ -187,47 +128,22 @@ package EgasArch_Common_Catalog_SafetyTargets {
             document = "ISO 26262-1:2018";
             itemId = "FTTI, FDTI and FRTI definitions";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The standard gives the relation, not a value. EGAS gives no fault reaction time; 300 ms leaves a 200 ms margin to the pilot FTTI sg01Ftti and is not approved.";
-        }
     }
 
     attribute sudConfirmationTime : DurationQuantity = 100 [milli * s] {
         @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SUD excess confirmation time inside p1Fdti: EGAS gives no value; pilot candidate slightly above qnaCycleMax 80 ms, not approved (A-19).";
-        }
     }
 
     attribute l3WrongAnswerThreshold : Integer = 3 {
         @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Number of consecutive wrong Q&A answers to confirm an L3 fault; pilot assumption (A-19).";
-        }
     }
 
     attribute l3Fdti : DurationQuantity = 240 [milli * s] {
         @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SG-01 path P3: l3WrongAnswerThreshold * qnaCycleMax = 240 ms, not approved (A-19).";
-        }
     }
 
     attribute l3Frti : DurationQuantity = 300 [milli * s] {
         @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SG-01 path P3: EGAS gives no shut off reaction time; pilot candidate equal to p1Frti 300 ms, not approved (A-19). The sum 540 ms leaves 460 ms to sg01Ftti.";
-        }
     }
 
     // =========================================================================
@@ -236,56 +152,26 @@ package EgasArch_Common_Catalog_SafetyTargets {
     // =========================================================================
     attribute pvsDeviationLimit : PercentQuantity = 5.0 as PercentQuantity {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e105", "EGAS-e445"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SM-01 (PVS1/PVS2 plausibility): EGAS gives no numeric deviation bound; 5.0% is a pilot simulation parameter.";
-        }
     }
 
     attribute pvsConfirmationTime : DurationQuantity = 50 [milli * s] {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e105", "EGAS-e107"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SM-01 (PVS fault debounce): EGAS gives no numeric debounce time; 50 ms is a pilot simulation parameter well within sg01Ftti.";
-        }
     }
 
     attribute tpsDeviationLimit : PercentQuantity = 5.0 as PercentQuantity {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e106", "EGAS-e468"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SM-03 (TPS1/TPS2 plausibility): EGAS gives no numeric deviation bound; 5.0% is a pilot simulation parameter.";
-        }
     }
 
     attribute throttleTrackingErrorLimit : PercentQuantity = 7.0 as PercentQuantity {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e109", "EGAS-e488"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SM-03 (throttle actuator clamping/regulator error): EGAS gives no numeric tracking bound; 7.0% is a pilot simulation parameter.";
-        }
     }
 
     attribute tpsConfirmationTime : DurationQuantity = 50 [milli * s] {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e106", "EGAS-e109"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SM-03 (TPS/actuator fault debounce): EGAS gives no numeric confirmation time; 50 ms is a pilot simulation parameter inside p1Fdti.";
-        }
     }
 
     attribute extRequestTimeout : DurationQuantity = 100 [milli * s] {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "SM-04 (external torque request actuality/alive-counter timeout): EGAS gives no numeric timeout; 100 ms is a pilot simulation parameter inside p1Fdti.";
-        }
     }
 
     assert constraint sudConfirmationWithinP1Fdti {
@@ -321,40 +207,16 @@ package EgasArch_Common_Catalog_SafetyTargets {
     }
 } // package EgasArch_Common_Catalog_SafetyTargets
 
-##EgasArch_Common_Contraint.sysml##
-package EgasArch_Common_Constraint {} // package EgasArch_Common_Constraint
-
 ##EgasArch_Common_Enums.sysml##
 package EgasArch_Common_Enums {
-    enum def AsilLevel {
-        enum QM;
-        enum A;
-        enum B;
-        enum C;
-        enum D;
-    }
-
-    enum def SeverityClass {
-        enum S0;
-        enum S1;
-        enum S2;
-        enum S3;
-    }
-
-    enum def ExposureClass {
-        enum E0;
-        enum E1;
-        enum E2;
-        enum E3;
-        enum E4;
-    }
-
-    enum def ControllabilityClass {
-        enum C0;
-        enum C1;
-        enum C2;
-        enum C3;
-    }
+    doc
+    /* EGAS project-specific and general system engineering enumerations.
+     * Domain-independent ISO 26262 enumerations (`AsilLevel`, `SeverityClass`,
+     * `ExposureClass`, `ControllabilityClass`, `FaultClass`, `DefectState`,
+     * `ReactionKind`, `SafetyRequirementLevel`, `AsilOrigin`, `MechanismKind`,
+     * `SmScopeKind`, `SmElementKind`, `SmAbstractionLevel`) are provided by
+     * `FunctionalSafetySemanticLibrary::Types`.
+     */
 
     enum def MonitoringLevel {
         enum L1;
@@ -362,33 +224,13 @@ package EgasArch_Common_Enums {
         enum L3;
     }
 
-    enum def FaultClass {
-        enum singlePoint;
-        enum residual;
-        enum dualPointDetected;
-        enum dualPointLatent;
-        enum safe;
-    }
-
-    enum def DefectState {
-        enum assumed;
-        enum confirmed;
-    }
-
-    enum def ReactionKind {
-        enum limpHome;
-        enum injectionCutOff;
-        enum softwareReset;
-        enum hardwareReset;
-        enum powerStageShutoff;
-    }
-
-    enum def ValueStatusKind {
-        enum 'standard';
-        enum project;
-        enum pilotAssumed;
-        enum tbd;
-        enum reviewed;
+    enum def FaultModeKind {
+        enum pvsChannelDeviation;
+        enum tpsPlausibilityDrift;
+        enum throttleActuatorStuck;
+        enum torqueExcess;
+        enum externalCanFault;
+        enum controllerIntegrityFault;
     }
 
     enum def GoalKind {
@@ -407,59 +249,6 @@ package EgasArch_Common_Enums {
         enum exception;
     }
 
-    enum def SafetyRequirementLevel {
-        enum FSR;
-        enum TSR;
-    }
-
-    enum def AsilOrigin {
-        enum inherited;
-        enum decomposed;
-    }
-
-    enum def MechanismKind {
-        enum plausibility;
-        enum monitor;
-        enum questionAnswer;
-        enum hardwareShutOff;
-    }
-
-    enum def SmScopeKind {
-        enum detection;
-        enum reaction;
-        enum endToEnd;
-    }
-
-    enum def SmElementKind {
-        enum hwElement;
-        enum swTask;
-        enum physicalPort;
-        enum physicalChannel;
-        enum logicalChain;
-    }
-
-    enum def SmAbstractionLevel {
-        enum logical;
-        enum physical;
-        enum deployment;
-    }
-
-    enum def FaultModeKind {
-        enum pvsChannelDeviation;
-        enum tpsPlausibilityDrift;
-        enum throttleActuatorStuck;
-        enum torqueExcess;
-        enum externalCanFault;
-        enum controllerIntegrityFault;
-    }
-
-    enum def SafetyGoalId {
-        'SZ-01';
-        'SZ-02';
-        'SZ-03';
-        'SZ-04';
-    }
-
     enum def InterventionKind {
         enum absolute;
         enum relative;
@@ -469,165 +258,169 @@ package EgasArch_Common_Enums {
 ##EgasArch_Common_Faults.sysml##
 package EgasArch_Common_Faults {
     doc
-    /* ISO 26262-1 First-Class Safety Fault Ontology (Fault -> Error -> Failure -> Hazard).
-     * Models Fault, Error, and Failure as `occurrence` (phenomena that happen with a
-     * temporal lifetime, distinct from flowing `item` signals) so SysML v2 Reasoners
-     * can verify fault coverage
-     * (no uncovered Fault) and causal propagation to Safety Goal SZ-01 without circular
-     * imports into 01_Requirements.
+    /* ISO 26262-1 First-Class Safety Fault Ontology (Fault -> Error -> Failure -> SafetyGoal).
+     * Reuses decoupled occurrence definitions (`SafetyFault`, `SafetyError`, `SafetyFailure`)
+     * and causal propagation connection definitions (`FaultManifestation`, `ErrorPropagation`,
+     * `FailureViolation`) from `FunctionalSafetySemanticLibrary`.
      */
     private import ScalarValues::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
+    private import EgasArch_Common_Metadata::SourceRef;
+    private import EgasArch_Safety_Goal::sg01;
 
     // =========================================================================
-    // 1. ISO 26262 Causal Chain Occurrence Definitions (Fault -> Error -> Failure)
-    // =========================================================================
-    occurrence def SafetyFailure {
-        doc
-        /* System or subsystem boundary failure mode violating a Safety Goal (Hazard). */
-        attribute failureMode : String;
-        attribute violatedSafetyGoal : SafetyGoalId default SafetyGoalId::'SZ-01';
-    }
-
-    occurrence def SafetyError {
-        doc
-        /* Internal abnormal state caused by a Fault that can propagate to a Failure. */
-        attribute errorState : String;
-        ref propagatesToFailure : SafetyFailure [1..*];
-    }
-
-    occurrence def SafetyFault {
-        doc
-        /* Root physical or logical defect manifesting as an internal Error. */
-        attribute faultMode : FaultModeKind;
-        attribute faultClass : FaultClass;
-        attribute isPermanent : Boolean;
-        attribute causeDescription : String;
-        ref manifestsAsError : SafetyError [1..*];
-    }
-
-    // =========================================================================
-    // 2. Boundary Failure Modes (FAIL-01 ~ FAIL-03 -> SZ-01)
+    // 1. Boundary Failure Modes (FAIL-01 ~ FAIL-03)
     // =========================================================================
     occurrence <'FAIL-01'> failUnintendedTorque : SafetyFailure {
         :>> failureMode = "Unintended excess engine torque delivery";
-        :>> violatedSafetyGoal = SafetyGoalId::'SZ-01';
     }
 
     occurrence <'FAIL-02'> failLossOfThrottleControl : SafetyFailure {
         :>> failureMode =
             "Loss of electronic throttle control (stuck-open or unplausible air path)";
-        :>> violatedSafetyGoal = SafetyGoalId::'SZ-01';
     }
 
     occurrence <'FAIL-03'> failControllerUnresponsive : SafetyFailure {
         :>> failureMode = "Function controller lockup, wrong computation, or power/ROM corruption";
-        :>> violatedSafetyGoal = SafetyGoalId::'SZ-01';
     }
 
     // =========================================================================
-    // 3. Internal Error States (ERR-01 ~ ERR-06 -> FAIL-01 ~ FAIL-03)
+    // 2. Internal Error States (ERR-01 ~ ERR-06)
     // =========================================================================
     occurrence <'ERR-01'> errPvsChannelDeviation : SafetyError {
         :>> errorState = "|PVS1 - PVS2| exceeds pvsDeviationLimit";
-        ref :>> propagatesToFailure = failUnintendedTorque;
     }
 
     occurrence <'ERR-02'> errTorqueExcess : SafetyError {
         :>> errorState = "Estimated actual torque exceeds permissible torque";
-        ref :>> propagatesToFailure = failUnintendedTorque;
     }
 
     occurrence <'ERR-03'> errTpsPlausibilityDrift : SafetyError {
         :>> errorState = "TPS1/TPS2 channel deviation or engine-load implausibility";
-        ref :>> propagatesToFailure = failLossOfThrottleControl;
     }
 
     occurrence <'ERR-04'> errThrottleTrackingDeviation : SafetyError {
         :>> errorState =
             "Commanded vs. actual throttle position exceeds throttleTrackingErrorLimit";
-        ref :>> propagatesToFailure = failLossOfThrottleControl;
     }
 
     occurrence <'ERR-05'> errExternalCanTimeoutOrCrc : SafetyError {
         :>> errorState = "External torque request CAN CRC error or alive-counter timeout";
-        ref :>> propagatesToFailure = failUnintendedTorque;
     }
 
     occurrence <'ERR-06'> errQnaWrongAnswerOrHang : SafetyError {
         :>> errorState = "Consecutive wrong Q&A answers >= l3WrongAnswerThreshold or MCU hang";
-        ref :>> propagatesToFailure = failControllerUnresponsive;
     }
 
     // =========================================================================
-    // 4. First-Class Safety Fault Instances (FLT-01 ~ FLT-06 -> ERR-01 ~ ERR-06)
+    // 3. First-Class Safety Fault Instances (FLT-01 ~ FLT-06)
     // =========================================================================
     occurrence <'FLT-01'> faultPvsDeviation : SafetyFault {
-        :>> faultMode = FaultModeKind::pvsChannelDeviation;
+        :>> faultMode = "pvsChannelDeviation";
         :>> faultClass = FaultClass::singlePoint;
         :>> isPermanent = true;
         :>> causeDescription =
             "Single-channel electrical short/open or mechanical offset on PVS1/PVS2";
-        ref :>> manifestsAsError = errPvsChannelDeviation;
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e95", "EGAS-e105", "EGAS-e445"); }
     }
 
     occurrence <'FLT-02'> faultTorqueExcess : SafetyFault {
-        :>> faultMode = FaultModeKind::torqueExcess;
+        :>> faultMode = "torqueExcess";
         :>> faultClass = FaultClass::singlePoint;
         :>> isPermanent = false;
         :>> causeDescription =
             "L1 torque calculation or arbitration fault commanding excess propulsion torque";
-        ref :>> manifestsAsError = errTorqueExcess;
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e110", "EGAS-e121", "EGAS-e439"); }
     }
 
     occurrence <'FLT-03'> faultTpsPlausibility : SafetyFault {
-        :>> faultMode = FaultModeKind::tpsPlausibilityDrift;
+        :>> faultMode = "tpsPlausibilityDrift";
         :>> faultClass = FaultClass::singlePoint;
         :>> isPermanent = true;
         :>> causeDescription =
             "Single-channel drift or electrical fault on throttle position sensor TPS1/TPS2";
-        ref :>> manifestsAsError = errTpsPlausibilityDrift;
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e468"); }
     }
 
     occurrence <'FLT-04'> faultThrottleActuatorStuck : SafetyFault {
-        :>> faultMode = FaultModeKind::throttleActuatorStuck;
+        :>> faultMode = "throttleActuatorStuck";
         :>> faultClass = FaultClass::singlePoint;
         :>> isPermanent = true;
         :>> causeDescription =
             "Throttle valve mechanical clamping, H-bridge output-stage, or fuel-quantity error";
-        ref :>> manifestsAsError = errThrottleTrackingDeviation;
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e109", "EGAS-e165", "EGAS-e488"); }
     }
 
     occurrence <'FLT-05'> faultExternalCan : SafetyFault {
-        :>> faultMode = FaultModeKind::externalCanFault;
+        :>> faultMode = "externalCanFault";
         :>> faultClass = FaultClass::singlePoint;
         :>> isPermanent = false;
         :>> causeDescription =
             "Corrupted, unauthorized, or timed-out external ECU torque-increasing CAN frame";
-        ref :>> manifestsAsError = errExternalCanTimeoutOrCrc;
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
     }
 
     occurrence <'FLT-06'> faultControllerIntegrity : SafetyFault {
-        :>> faultMode = FaultModeKind::controllerIntegrityFault;
+        :>> faultMode = "controllerIntegrityFault";
         :>> faultClass = FaultClass::singlePoint;
         :>> isPermanent = true;
         :>> causeDescription =
             "MCU CPU instruction error, program-flow fault, ROM corruption, or supply failure";
-        ref :>> manifestsAsError = errQnaWrongAnswerOrHang;
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e383"); }
     }
+
+    // =========================================================================
+    // 4. Causal Propagation Connections (Fault -> Error -> Failure -> SafetyGoal)
+    // =========================================================================
+
+    // Fault -> Error (FaultManifestation)
+    connection flt01ManifestsErr01 : FaultManifestation
+        connect faultPvsDeviation to errPvsChannelDeviation;
+    connection flt02ManifestsErr02 : FaultManifestation
+        connect faultTorqueExcess to errTorqueExcess;
+    connection flt03ManifestsErr03 : FaultManifestation
+        connect faultTpsPlausibility to errTpsPlausibilityDrift;
+    connection flt04ManifestsErr04 : FaultManifestation
+        connect faultThrottleActuatorStuck to errThrottleTrackingDeviation;
+    connection flt05ManifestsErr05 : FaultManifestation
+        connect faultExternalCan to errExternalCanTimeoutOrCrc;
+    connection flt06ManifestsErr06 : FaultManifestation
+        connect faultControllerIntegrity to errQnaWrongAnswerOrHang;
+
+    // Error -> Failure (ErrorPropagation)
+    connection err01PropagatesToFail01 : ErrorPropagation
+        connect errPvsChannelDeviation to failUnintendedTorque;
+    connection err02PropagatesToFail01 : ErrorPropagation
+        connect errTorqueExcess to failUnintendedTorque;
+    connection err03PropagatesToFail02 : ErrorPropagation
+        connect errTpsPlausibilityDrift to failLossOfThrottleControl;
+    connection err04PropagatesToFail02 : ErrorPropagation
+        connect errThrottleTrackingDeviation to failLossOfThrottleControl;
+    connection err05PropagatesToFail01 : ErrorPropagation
+        connect errExternalCanTimeoutOrCrc to failUnintendedTorque;
+    connection err06PropagatesToFail03 : ErrorPropagation
+        connect errQnaWrongAnswerOrHang to failControllerUnresponsive;
+
+    // Failure -> SafetyGoal (FailureViolation)
+    connection fail01ViolatesSg01 : FailureViolation connect failUnintendedTorque to sg01;
+    connection fail02ViolatesSg01 : FailureViolation connect failLossOfThrottleControl to sg01;
+    connection fail03ViolatesSg01 : FailureViolation connect failControllerUnresponsive to sg01;
 } // package EgasArch_Common_Faults
 
 ##EgasArch_Common_Metadata.sysml##
 package EgasArch_Common_Metadata {
-    private import EgasArch_Common_Enums::*;
+    doc
+    /* EGAS project-specific and general architecture metadata.
+     * Domain-independent ISO 26262 metadata (`MitigatesFault`, `SafetyMechanism`)
+     * and DFA constructs (`<CCF> CommonCauseFailure`, `<FFI> FreedomFromInterference`)
+     * are provided by `FunctionalSafetySemanticLibrary`.
+     */
     private import ScalarValues::*;
+    private import FunctionalSafetySemanticLibrary::ArchitectureAndAnalysis::SafetyMechanism;
+    private import EgasArch_Common_Enums::GoalKind;
+    private import EgasArch_Common_Enums::GoalRefinementKind;
+    private import EgasArch_Common_Enums::MonitoringLevel;
+    private import EgasArch_Common_Enums::FaultModeKind;
 
     metadata def SourceRef {
         attribute document : String;
@@ -635,68 +428,23 @@ package EgasArch_Common_Metadata {
         attribute page : Integer [0..1];
     }
 
-    metadata def ValueStatus {
-        attribute status : ValueStatusKind;
-        attribute reviewer : String [0..1];
-        attribute rationale : String [0..1];
-    }
-
     metadata def GoalData {
         attribute kind : GoalKind;
         attribute refinement : GoalRefinementKind [0..1];
-    }
-
-    metadata def GoalConflict;
-
-    metadata def GoalContribution;
-
-    metadata def MitigatesFault;
-
-    // =========================================================================
-    // Upgraded Safety Mechanism Metadata (Zero String Fields -> Reasoner-Ready)
-    // `derivedFrom` is removed; FSR traceability is expressed via #refinement dependency.
-    // =========================================================================
-    metadata def SafetyMechanism {
-        doc
-        /* Upgraded ISO 26262 Safety Mechanism metadata: classifies mechanism kind,
-         * scope (detection/reaction/endToEnd), element kind, abstraction level,
-         * EGAS monitoring level, and strongly-typed targetFaults.
-         */
-        attribute kind : MechanismKind;
-        attribute scope : SmScopeKind;
-        attribute elementKind : SmElementKind;
-        attribute abstractionLevel : SmAbstractionLevel;
-        attribute monitoringLevel : MonitoringLevel;
-        attribute targetFaults : FaultModeKind [1..*];
-    }
-
-    metadata def FailureMode {
-        doc
-        /* Common cause failure of a shared input or resource. */
-        attribute mode : String;
-        attribute effect : String;
-        attribute propagatesTo : String [1..*];
-        attribute detectedBy : String [0..*];
-    }
-
-    metadata def IndependenceConstraint {
-        doc
-        /* Intended independence of a monitoring path and its freedom-from-interference (FFI) targets. */
-        attribute path : String [1..*];
-        attribute isolatedFrom : String [1..*];
-        attribute sharedResources : String [0..*];
-        attribute ffiTargets : String [0..*];
-        attribute demonstrated : Boolean;
     }
 
     metadata def AbstractionLayer {
         attribute layer : Integer;
     }
 
-    metadata def SafetyRequirementData {
-        attribute level : SafetyRequirementLevel;
-        attribute asil : AsilLevel default AsilLevel::B;
-        attribute asilOrigin : AsilOrigin;
+    // EGAS-Specific Specialization of ISO 26262 SafetyMechanism
+    metadata def EgasSafetyMechanism :> SafetyMechanism {
+        doc
+        /* EGAS-specific specialization of ISO 26262 `SafetyMechanism` adding
+         * EGAS 3-level monitoring (`monitoringLevel`) and strongly-typed `targetFaults`.
+         */
+        attribute monitoringLevel : MonitoringLevel;
+        attribute targetFaults : FaultModeKind [1..*];
     }
 } // package EgasArch_Common_Metadata
 
@@ -808,6 +556,14 @@ package EgasArch_Common_Signals {
         /* L2: result of permissible vs. actual torque comparison */
         attribute excessDetected : Boolean;
     }
+
+    item def TorqueMonitorStatus {
+    doc
+    /* L2: observable torque monitoring snapshot (permissible vs. actual torque & excess flag) */
+    attribute permissibleTorque : TorqueQuantity;
+    attribute actualTorque : TorqueQuantity;
+    attribute excessDetected : Boolean;
+}
     item def SafeStateRequest {
         doc
         /* L2: confirmed torque excess or sensor/actuator fault requesting safe state */

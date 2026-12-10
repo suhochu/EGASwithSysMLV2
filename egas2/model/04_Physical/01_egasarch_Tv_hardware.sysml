@@ -88,11 +88,6 @@ package EgasArch_Tv_Hardware {
             targetFaults = FaultModeKind::externalCanFault;
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "10 ms CAN cycle and 2 ms transport delay are pilot simulation parameters for SM-04.";
-        }
     }
 
     connection def <'BUS-SPI'> SpiQnaChannel :> CommunicationResource {
@@ -115,10 +110,6 @@ package EgasArch_Tv_Hardware {
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "1 ms SPI Q&A transfer latency is a pilot simulation parameter for SM-05.";
-        }
     }
 
     connection def <'BUS-ADC'> AnalogSensorChannel :> CommunicationResource {
@@ -141,10 +132,6 @@ package EgasArch_Tv_Hardware {
             targetFaults = (
                 FaultModeKind::pvsChannelDeviation, FaultModeKind::tpsPlausibilityDrift
             );
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "1 ms ADC acquisition/filtering delay is a pilot simulation parameter.";
         }
     }
 
@@ -170,11 +157,6 @@ package EgasArch_Tv_Hardware {
             );
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e127"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Direct independent shut-off path bypassing the function controller is mandated by EGAS.";
-        }
     }
 
     connection def <'BUS-DRV'> PowerDriveChannel :> CommunicationResource {
@@ -186,11 +168,6 @@ package EgasArch_Tv_Hardware {
         :>> hasEndToEndProtection = false;
         end driverEnd : PowerDrivePort;
         end loadEnd;
-
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "1 ms electrical drive propagation delay is a pilot simulation parameter.";
-        }
     }
 
     // =========================================================================
@@ -227,10 +204,6 @@ package EgasArch_Tv_Hardware {
         }
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e76", "EGAS-e101", "EGAS-e127"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Representative ASIL B MCU with MPU and dual ADC for EGAS L1/L2 software.";
-        }
     }
 
     part def <'HW-L3'> MonitoringModuleAsic :> ComputingResource {
@@ -267,11 +240,6 @@ package EgasArch_Tv_Hardware {
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e343"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Physically independent monitoring module with separate clock/shut-off path is mandated by EGAS.";
-        }
     }
 
     part def <'HW-PWR'> PowerOutputStageHw {
@@ -304,10 +272,6 @@ package EgasArch_Tv_Hardware {
             );
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e127", "EGAS-e403", "EGAS-e489"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "5 ms hardware power-stage switching time is a pilot simulation parameter.";
-        }
     }
 
     part def <'HW-PED'> PedalSensorAssemblyHw {
@@ -321,10 +285,6 @@ package EgasArch_Tv_Hardware {
         port pvsAnalogOut : AnalogLinePort;
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e75", "EGAS-e95", "EGAS-e168"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Dual-channel PVS assembly is mandated by EGAS SReq-01.";
-        }
     }
 
     part def <'HW-THR'> ThrottleActuatorHw {
@@ -341,11 +301,6 @@ package EgasArch_Tv_Hardware {
         port tpsAnalogOut : AnalogLinePort;
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e77", "EGAS-e96", "EGAS-e154"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Dual-channel TPS and mechanical default spring return are mandated by EGAS SReq-02.";
-        }
     }
 
     // =========================================================================

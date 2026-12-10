@@ -2,7 +2,7 @@ package EgasArch_Ctx_Context {
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Needs_Stakeholder::Driver;
     private import EgasArch_Beh_Behavior::*;
-    private import Functional_Safety_Metadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
 
     // Port Definitions (Reused 2+ times within EgasArch_Ctx_Context)
 
@@ -78,7 +78,7 @@ package EgasArch_Ctx_Context {
         out item warning : DashboardWarning;
     }
 
-    // Top-level Vehicle States (SafeState imported from Functional_Safety_Metadata::Types)
+    // Top-level Vehicle States (SafeState imported from FunctionalSafetySemanticLibrary::Types)
     state def OffState;
     state def DrivingState;
     state def TorqueLimited :> SafeState; // 1단계: 제어 가능한 출력/토크 제한 주행

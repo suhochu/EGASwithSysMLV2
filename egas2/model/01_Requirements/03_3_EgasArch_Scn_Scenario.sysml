@@ -2,7 +2,7 @@ package EgasArch_Scn_Scenario {
     private import ScalarValues::*;
     private import Occurrences::Occurrence;
     private import Time::TimeOf;
-    private import Functional_Safety_Metadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
@@ -40,14 +40,14 @@ package EgasArch_Scn_Scenario {
          * limit or cut off propulsion output at the EGAS boundary ports, optically
          * warn the driver (EGAS_e52, EGAS_e87), and complete transition into the
          * safe state within FRTI.
-         * ASIL, FTTI, and FRTI budget are governed by the parent EgasSafetyUseCase.
+         * FTTI and FRTI budget are governed by the parent #safeUC use case.
          */
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
         actor engine :> egasContext.engine;
         actor fuelSystem :> egasContext.fuelSystem;
         actor dashboard :> egasContext.dashboard;
 
-        // Boundary trigger & stage parameters from parent EgasSafetyUseCase (UC4 / UC5)
+        // Boundary trigger & stage parameters from parent #safeUC use case (UC4 / UC5)
         in ref faultConfirmed : Occurrence;
         in attribute ucCutOffRequired : Boolean;
 
@@ -289,13 +289,12 @@ package EgasArch_Scn_Scenario {
     // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
     // -------------------------------------------------------------------------
     #safeUC use case <UC4> protectExternalTorqueRequest {
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
         actor externalEcu :> egasContext.externalEcu;
         actor engine :> egasContext.engine;
         actor fuelSystem :> egasContext.fuelSystem;
         actor dashboard :> egasContext.dashboard;
 
-        :>> asil = sg01Asil;
         :>> ftti = sg01Ftti;
         // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
 
@@ -317,7 +316,6 @@ package EgasArch_Scn_Scenario {
         // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
         include use case enterSafeState :> transitionToSafeState {
             subject :>> egasSystem;
-            :>> asil = protectExternalTorqueRequest.asil;
             :>> ftti = protectExternalTorqueRequest.ftti;
             :>> frtiBudget = protectExternalTorqueRequest.frtiBudget;
             in :>> faultConfirmed = egasSystem.externalRequestFault;
@@ -372,7 +370,7 @@ package EgasArch_Scn_Scenario {
     // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
     // -------------------------------------------------------------------------
     #safeUC use case <UC5> monitorAndProtectTorque {
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
         actor driver : Driver;
         actor brake :> egasContext.brake;
         actor ccLever :> egasContext.ccLever [0..1];
@@ -380,7 +378,6 @@ package EgasArch_Scn_Scenario {
         actor fuelSystem :> egasContext.fuelSystem;
         actor dashboard :> egasContext.dashboard;
 
-        :>> asil = sg01Asil;
         :>> ftti = sg01Ftti;
         // Bind :>> fdtiBudget and :>> frtiBudget to approved catalog values when finalized.
 
@@ -410,7 +407,6 @@ package EgasArch_Scn_Scenario {
         // 2. Included Safe-State Transition (FRTI Scope)
         include use case enterSafeState :> transitionToSafeState {
             subject :>> egasSystem;
-            :>> asil = monitorAndProtectTorque.asil;
             :>> ftti = monitorAndProtectTorque.ftti;
             :>> frtiBudget = monitorAndProtectTorque.frtiBudget;
             in :>> faultConfirmed = monitorAndProtectTorque.confirmedFault;

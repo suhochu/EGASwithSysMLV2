@@ -5,13 +5,14 @@ package EgasArch_Shr_Requirement {
     private import EgasArch_Needs_Concern::*;
     private import EgasArch_Ctx_Context::*;
     private import Metaobjects::SemanticMetadata;
+    private import SysML::*;
 
     // Nominal & Process Stakeholder Requirements (Functional Safety Requirements are separated in EgasArch_Shr_Fsr)
     abstract requirement def StakeholderRequirement;
-    abstract requirement stakeholdersRequirement : StakeholderRequirement;
-    metadata def <shr> stakeholderRequirementMetadata :> SemanticMetadata {
+    abstract requirement stakeholdersRequirement : StakeholderRequirement [*];
+    metadata def <shr> StakeholderRequirementMetadata :> SemanticMetadata {
         :> annotatedElement : SysML::RequirementUsage;
-        :>> baseType = stakeholdersRequirement meta SysML::RequirementUsage;
+        :>> baseType = stakeholdersRequirement meta SysML::Usage;
     }
 
     #shr requirement <'Shr-01'> SteadyStatePrecisionRequirement {
@@ -19,18 +20,13 @@ package EgasArch_Shr_Requirement {
         /* The delivered torque shall track the requested torque in steady state with a small error 
          * and a small overshoot (legacy SHR-02, SHR-02-1).
          */
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::soft;
         }
         @SourceRef {
             document = "Legacy SHR-02-1 (Tier 1 supplier interview)";
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The limit is the pilotAssumed catalog entry steadyStateTrackingLimit; EGAS gives none. The overshoot limit is not set.";
         }
     }
 
@@ -42,7 +38,7 @@ package EgasArch_Shr_Requirement {
          * Safety protection of external torque-increasing requests is covered by FSR-04.
          */
 
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -50,11 +46,6 @@ package EgasArch_Shr_Requirement {
         }
         @SourceRef {
             document = "Legacy SHR-04 (chassis control meeting minutes)";
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The budget is the pilotAssumed catalog entry interventionResponseBudget; EGAS gives none. The throttle-stuck fallback (legacy SHR-04-3) is demoted.";
         }
     }
 
@@ -64,7 +55,7 @@ package EgasArch_Shr_Requirement {
          * safety reactions defined in EgasArch_Shr_Fsr take priority (legacy SHR-08).
          */
 
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::soft;
@@ -72,17 +63,12 @@ package EgasArch_Shr_Requirement {
         @SourceRef {
             document = "Legacy SHR-08 (vehicle dynamics and ergonomics guidelines)";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The budget is the pilotAssumed catalog entry pedalResponseBudget; EGAS gives none.";
-        }
     }
 
     #shr requirement <'Shr-04'> FunctionalSafetyComplianceRequirement {
         doc
         /* The development of the system shall follow ISO 26262 for the ASIL of the safety goal (legacy SHR-P01). */
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
 
         frame concern functionalSafety;
 
@@ -93,11 +79,6 @@ package EgasArch_Shr_Requirement {
             document = "EGAS v6.0";
             itemId = "EGAS-e90";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "EGAS requires implementation to the safety goal ASIL (ASIL B); the legacy ASIL-D text is not carried.";
-        }
     }
 
     #shr requirement <'Shr-05'> BrakeOverrideRequirement {
@@ -107,7 +88,7 @@ package EgasArch_Shr_Requirement {
          * the system shall give brake priority over propulsion demand and reduce propulsion power
          * to a controllable maximum limit, independent of input order (EGAS 10.1.2.4).
          */
-        subject egasSystem :>> egasContext.egas;
+        subject egasSystem :> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -115,11 +96,6 @@ package EgasArch_Shr_Requirement {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Brake priority over acceleration is modeled as a nominal arbitration requirement; interventionResponseBudget is pilotAssumed. Pending user approval.";
         }
     }
 

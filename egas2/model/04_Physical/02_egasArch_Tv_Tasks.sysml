@@ -49,21 +49,11 @@ package EgasArch_Tv_Tasks {
     part <'SCH-MCU'> mcuScheduler : Scheduler {
         :>> policy = SchedulingPolicyKind::fixedPriorityPreemptive;
         ref part :>> hostNode = technicalEgasPlatform.mcu;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Fixed-priority preemptive RTOS scheduler on FunctionControllerMcu (L2 reaction > L2 monitor > L1 control).";
-        }
     }
 
     part <'SCH-L3'> l3AsicScheduler : Scheduler {
         :>> policy = SchedulingPolicyKind::timeTriggered;
         ref part :>> hostNode = technicalEgasPlatform.l3Asic;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Deterministic time-triggered watchdog scheduler on independent MonitoringModuleAsic.";
-        }
     }
 
     // =========================================================================
@@ -87,11 +77,6 @@ package EgasArch_Tv_Tasks {
             abstractionLevel = SmAbstractionLevel::physical;
             monitoringLevel = MonitoringLevel::L1;
             targetFaults = FaultModeKind::pvsChannelDeviation;
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "10 ms cycle aligns with typical EGAS torque-control loop and Simulink Ts = 0.01 s.";
         }
     }
 
@@ -117,10 +102,6 @@ package EgasArch_Tv_Tasks {
                 FaultModeKind::throttleActuatorStuck, FaultModeKind::externalCanFault,
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "10 ms L2 monitoring cycle with higher priority than L1 control.";
-        }
     }
 
     action <'TASK-L2R'> l2ReactionOutputTask : ExecutionTask {
@@ -145,11 +126,6 @@ package EgasArch_Tv_Tasks {
                 FaultModeKind::throttleActuatorStuck, FaultModeKind::externalCanFault,
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Highest priority on MCU to guarantee deterministic fault reaction latency.";
-        }
     }
 
     action <'TASK-L3'> l3QnaTask : ExecutionTask {
@@ -172,11 +148,6 @@ package EgasArch_Tv_Tasks {
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369",); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "40 ms Q&A period satisfies EGAS qnaCycleMax (80 ms) with 2x margin (Simulink Ts = 0.04 s).";
-        }
     }
 
     // =========================================================================

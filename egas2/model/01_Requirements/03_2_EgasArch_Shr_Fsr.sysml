@@ -1,18 +1,16 @@
 package EgasArch_Shr_Fsr {
     private import RequirementDerivation::*;
-    private import Functional_Safety_Metadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Enums::GoalKind;
-    private import EgasArch_Common_Enums::ValueStatusKind;
     private import EgasArch_Common_Metadata::GoalData;
     private import EgasArch_Common_Metadata::SourceRef;
-    private import EgasArch_Common_Metadata::ValueStatus;
     private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
     private import EgasArch_Safety_Goal::*;
     private import EgasArch_Beh_Behavior::*;
     private import EgasArch_Ctx_Context::*;
 
-    // Functional Safety Requirements (ISO 26262-3 Cl.7, #fsr from Functional_Safety_Metadata)
+    // Functional Safety Requirements (ISO 26262-3 Cl.7, #fsr from FunctionalSafetySemanticLibrary)
 
     #fsr requirement <'FSR-01'> fsr01_PedalSensorPlausibility {
         doc
@@ -36,11 +34,6 @@ package EgasArch_Shr_Fsr {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e95", "EGAS-e105");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Component allocation (Drive pedal) and ASIL B (EGAS_e90) are directly given by EGAS.";
         }
     }
 
@@ -66,11 +59,6 @@ package EgasArch_Shr_Fsr {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e112");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Component allocation (Throttle valve) and ASIL B (EGAS_e90) are directly given by EGAS; applies to gasoline air-measured systems.";
         }
     }
 
@@ -109,11 +97,6 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e504", "EGAS-e505", "EGAS-e506"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and sensor fault reactions (PVS limp-home/idle, TPS limp-home/ICO, brake CC switch-off) are given by EGAS; limpHomeTorqueLimit and sg01Ftti are pilotAssumed (OI-07, OI-10). Pending user approval.";
-        }
     }
 
     #fsr requirement <'FSR-04'> fsr04_ExternalTorqueRequestProtection {
@@ -144,11 +127,6 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e508", "EGAS-e509"
             );
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and request inhibition are given by EGAS (SReq-04, 11.1.3, 11.2); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
-        }
     }
 
     #fsr requirement <'FSR-05'> fsr05_ActuatorErrorDetection {
@@ -177,11 +155,6 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489", "EGAS-e490", "EGAS-e491",
                 "EGAS-e492", "EGAS-e493"
             );
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and irreversible ICO / currentless throttle reaction are given by EGAS (SReq-05, 11.1.2); sg01Ftti is pilotAssumed (OI-07). Pending user approval.";
         }
     }
 
@@ -212,11 +185,6 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e441", "EGAS-e497", "EGAS-e498", "EGAS-e499", "EGAS-e500", "EGAS-e501",
                 "EGAS-e502", "EGAS-e503"
             );
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and staged fault reactions (torque limit, ICO, output-stage shutoff/reset, boot block, safe engine stop) are given by EGAS; sg01Ftti is pilotAssumed (OI-07; EGAS_e435 gives 500 ms only as a torque-monitoring detection-to-reaction-start benchmark). Pending user approval.";
         }
     }
 
@@ -265,11 +233,6 @@ package EgasArch_Shr_Fsr {
                 "EGAS-e561", "EGAS-e562", "EGAS-e563", "EGAS-e564", "EGAS-e565", "EGAS-e566",
                 "EGAS-e567", "EGAS-e568", "EGAS-e569", "EGAS-e570"
             );
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "ASIL B and independent reset / power-stage shutoff (FullCutOff) are given by EGAS (SReq-07, 10.1.5, 11.3); sg01Ftti is pilotAssumed (OI-24). Pending user approval.";
         }
     }
 } // package EgasArch_Shr_Fsr

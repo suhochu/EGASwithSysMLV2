@@ -113,11 +113,6 @@ package EgasArch_Fbb_Function {
         out fuelCommand : FuelIgnitionCommand;
         attribute shutOffLatched : Boolean = true {
             @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e403", "EGAS-e404"); }
-            @ValueStatus {
-                status = ValueStatusKind::pilotAssumed;
-                rationale =
-                    "EGAS tests the shut off path once per driving cycle (e403) and allows engine drive only after the test succeeds (e404) but gives no latch rule; the latch, its release by a new driving cycle and the Boolean default are pilot derivations, not a catalog value, and not approved (OI-24).";
-            }
         }
         ref state activeStates [1..*];
     }

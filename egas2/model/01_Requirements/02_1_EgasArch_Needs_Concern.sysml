@@ -2,6 +2,7 @@ package EgasArch_Needs_Concern {
     private import EgasArch_Common_Metadata::*;
     private import EgasArch_Obj_Objective::*;
     private import EgasArch_Needs_Stakeholder::*;
+    private import EgasArch_Ctx_Context::egasContext;
     private import RequirementDerivation::*;
 
     metadata def GoalConflict;
@@ -11,7 +12,7 @@ package EgasArch_Needs_Concern {
     concern <'Concern-01'> unintendedAccelerationConcern {
         doc
         /* Occupants and the safety regulator are concerned that the engine accelerates without a driver request. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
         stakeholder safetyRegulator : SafetyRegulator;
     }
@@ -19,21 +20,21 @@ package EgasArch_Needs_Concern {
     concern <'Concern-02'> hardwareFailureConcern {
         doc
         /* A sensor or actuator fault shall not cause unintended acceleration; a safe state shall be guaranteed. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder safetyRegulator : SafetyRegulator;
     }
 
     concern <'Concern-03'> functionalSafetyConcern {
         doc
         /* Compliance with the functional safety standard shall be demonstrated so that faults do not injure people. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder safetyRegulator : SafetyRegulator;
     }
 
     concern <'Concern-04'> torqueArbitrationConcern {
         doc
         /* Conflicting torque requests and simultaneous brake and accelerator operation shall not cost the driver control of the vehicle. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
         stakeholder platformEngineer : PlatformEngineer;
     }
@@ -41,14 +42,14 @@ package EgasArch_Needs_Concern {
     concern <'Concern-05'> preciseControlConcern {
         doc
         /* The error between the requested torque and the engine torque shall be small and without delay. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
     }
 
     concern <'Concern-06'> drivabilityAndResponseConcern {
         doc
         /* The vehicle shall respond to pedal input immediately and predictably, without jerk. */
-        subject egasSystem;
+        subject egasSystem :> egasContext.egas;
         stakeholder driver : Driver;
     }
 

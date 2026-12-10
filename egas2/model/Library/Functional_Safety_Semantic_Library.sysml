@@ -1,13 +1,13 @@
-library package Functional_Safety_Metadata {
+library package FunctionalSafetySemanticLibrary {
     doc
-    /* Domain-independent ISO 26262 Functional Safety SysML v2 Library.
-     * Extracted and generalized from the EGAS SysML v2 architecture model so it
-     * can be reused across automotive safety-critical projects without domain
-     * coupling (no EgasSystem, SZ-01, or EGAS L1/L2/L3 dependencies).
+    /* Domain-independent ISO 26262 Functional Safety SysML v2 Semantic Library.
+     * Provides reusable classifications, HARA/Safety Goal, Safety Requirement,
+     * Fault Ontology, Timing Constraint, Safety Mechanism, and DFA (CCF/FFI)
+     * definitions without coupling to any specific vehicle system or architecture.
      *
      * Usage:
-     *   - Import everything:  `private import Functional_Safety_Metadata::*;`
-     *   - Import selectively: `private import Functional_Safety_Metadata::SafetyRequirements::*;`
+     *   - Import everything:  `private import FunctionalSafetySemanticLibrary::*;`
+     *   - Import selectively: `private import FunctionalSafetySemanticLibrary::SafetyRequirements::*;`
      */
     public import Types::*;
     public import HARA::*;
@@ -15,6 +15,7 @@ library package Functional_Safety_Metadata {
     public import FaultOntology::*;
     public import TimingAndTemplates::*;
     public import ArchitectureAndAnalysis::*;
+    private import Metaobjects::SemanticMetadata;
 
     // =========================================================================
     // 1. Types: ISO 26262 Core Classifications & Abstract Safe State
@@ -94,7 +95,7 @@ library package Functional_Safety_Metadata {
         enum def MechanismKind {
             doc
             /* Domain-independent ISO 26262 safety mechanism categories.
-             * Project models may extend or map domain-specific variants (e.g., Q&A watchdog).
+             * Project models may extend or map system-specific safety mechanism variants.
              */
             enum plausibility;
             enum monitor;
@@ -140,6 +141,14 @@ library package Functional_Safety_Metadata {
             enum physical;
             enum deployment;
         }
+
+        abstract state def SafeState {
+            doc
+            /* ISO 26262-1 abstract Safe State base definition.
+             * Domain models specialize this state (e.g., `state def DegradedSafeState :> SafeState;`)
+             * so SafetyGoals, FSRs, TSRs, and SafetyMechanisms remain strongly typed.
+             */
+        }
     } // package Types
 
     // =========================================================================
@@ -147,9 +156,9 @@ library package Functional_Safety_Metadata {
     // =========================================================================
     package HARA {
         private import SysML::*;
-        private import Metaobjects::SemanticMetadata;
         private import ScalarValues::*;
         private import ISQ::DurationValue;
+        private import Types::*;
 
         attribute def SecRating {
             doc
@@ -164,7 +173,6 @@ library package Functional_Safety_Metadata {
             /* One ISO 26262-3 HARA entry. `rating` may be omitted when the event is
              * excluded from safety-goal derivation with an explicit `exclusionReason`.
              */
-
             attribute hazard : String [1];
             attribute asil : AsilLevel [1];
             attribute rating : SecRating [0..1];
@@ -184,20 +192,6 @@ library package Functional_Safety_Metadata {
         // Abstract usages & SemanticMetadata stereotypes (#hara, #sg)
         abstract item hazardousEvent : HazardousEvent [*];
         abstract requirement safetyGoal : SafetyGoal [*];
-        abstract state def SafeState {
-            doc
-            /* ISO 26262-1 abstract Safe State base definition.
-             * Domain models specialize this state (e.g., `state def TorqueLimited :> SafeState;`)
-             * so SafetyGoals, FSRs, TSRs, and SafetyMechanisms remain strongly typed.
-             */
-        }
-
-        abstract state safeStateUsage : SafeState [*];
-
-        metadata def <safeState> SafeStateMetadata :> SemanticMetadata {
-            :> annotatedElement : SysML::ItemUsage;
-            :>> baseType = safeStateUsage meta SysML::StateUsage;
-        }
 
         metadata def <hara> HazardousEventMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::ItemUsage;
@@ -215,7 +209,6 @@ library package Functional_Safety_Metadata {
     // =========================================================================
     package SafetyRequirements {
         private import SysML::*;
-        private import Metaobjects::SemanticMetadata;
         private import ISQ::DurationValue;
         private import Types::*;
         private import HARA::SafetyGoal;
@@ -240,26 +233,50 @@ library package Functional_Safety_Metadata {
             ref state safeState : SafeState [0..*];
         }
 
-        metadata def SafetyRequirementData {
+        requirement def SoftwareSafetyRequirement {
             doc
-            /* Metadata tag classifying a requirement's ISO 26262 level, ASIL, and origin. */
-            attribute level : SafetyRequirementLevel;
+            /* ISO 26262-6 Software Safety Requirement (SSR) refining one or more TSRs. */
+            ref requirement technicalSafetyRequirement : TechnicalSafetyRequirement [1..*];
             attribute asil : AsilLevel;
-            attribute asilOrigin : AsilOrigin;
+            attribute asilOrigin : AsilOrigin = AsilOrigin::inherited;
+            attribute ftti : DurationValue [0..1];
+            ref state safeState : SafeState [0..*];
         }
 
-        // Abstract usages & SemanticMetadata stereotypes (#fsr, #tsr)
+        requirement def HardwareSafetyRequirement {
+            doc
+            /* ISO 26262-5 Hardware Safety Requirement (HSR) refining one or more TSRs. */
+            ref requirement technicalSafetyRequirement : TechnicalSafetyRequirement [1..*];
+            attribute asil : AsilLevel;
+            attribute asilOrigin : AsilOrigin = AsilOrigin::inherited;
+            attribute ftti : DurationValue [0..1];
+            ref state safeState : SafeState [0..*];
+        }
+
+        // Abstract usages & SemanticMetadata stereotypes (#fsr, #tsr, #ssr, #hsr)
         abstract requirement functionalSafetyRequirement : FunctionalSafetyRequirement [*];
         abstract requirement technicalSafetyRequirement : TechnicalSafetyRequirement [*];
+        abstract requirement softwareSafetyRequirement : SoftwareSafetyRequirement [*];
+        abstract requirement hardwareSafetyRequirement : HardwareSafetyRequirement [*];
 
         metadata def <fsr> FunctionalSafetyRequirementMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::RequirementUsage;
-            :>> baseType = functionalSafetyRequirement meta SysML::RequirementUsage;
+            :>> baseType = functionalSafetyRequirement meta SysML::Usage;
         }
 
         metadata def <tsr> TechnicalSafetyRequirementMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::RequirementUsage;
-            :>> baseType = technicalSafetyRequirement meta SysML::RequirementUsage;
+            :>> baseType = technicalSafetyRequirement meta SysML::Usage;
+        }
+
+        metadata def <ssr> SoftwareSafetyRequirementMetadata :> SemanticMetadata {
+            :> annotatedElement : SysML::RequirementUsage;
+            :>> baseType = softwareSafetyRequirement meta SysML::Usage;
+        }
+
+        metadata def <hsr> HardwareSafetyRequirementMetadata :> SemanticMetadata {
+            :> annotatedElement : SysML::RequirementUsage;
+            :>> baseType = hardwareSafetyRequirement meta SysML::Usage;
         }
     } // package SafetyRequirements
 
@@ -337,10 +354,11 @@ library package Functional_Safety_Metadata {
     // 5. TimingAndTemplates: ISO 26262-1 Timing Constraints & Reusable Templates
     // =========================================================================
     package TimingAndTemplates {
+        private import SysML::*;
         private import ScalarValues::*;
         private import ISQ::DurationValue;
-        private import Metaobjects::SemanticMetadata;
         private import Types::*;
+        private import SafetyRequirements::TechnicalSafetyRequirement;
 
         constraint def FdtiConstraint {
             doc
@@ -376,39 +394,40 @@ library package Functional_Safety_Metadata {
         abstract use case def SafetyUseCaseDef {
             doc
             /* Domain-independent template for black-box safety-critical operational
-             * use cases governed by ISO 26262 ASIL and FTTI/FDTI/FRTI timing budgets.
+             * use cases governed by ISO 26262 FTTI/FDTI/FRTI timing budgets.
              */
-            attribute asil : AsilLevel;
             attribute ftti : DurationValue;
             attribute fdtiBudget : DurationValue [0..1];
             attribute frtiBudget : DurationValue [0..1];
         }
 
-        abstract use case safetyUseCaseUsage : SafetyUseCaseDef;
+        abstract use case safetyUseCaseUsage : SafetyUseCaseDef [*];
         metadata def <safeUC> SafetyUseCaseMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::UseCaseUsage;
-            :>> baseType = safetyUseCaseUsage meta SysML::UseCaseUsage;
+            :>> baseType = safetyUseCaseUsage meta SysML::Usage;
         }
 
-        requirement def FttiSafetyReactionRequirementTemplate {
+        requirement def FttiSafetyReactionRequirementTemplate :> TechnicalSafetyRequirement {
             doc
             /* Formal ISO 26262 FTTI requirement template: when {faultPresent} holds,
-             * {faultDetected} and {safeStateEntered} into {safeState} shall be achieved
-             * with {measuredFdti} + {measuredFrti} <= {maxFtti}.
+             * {faultDetected} and {safeStateEntered} shall be achieved with
+             * {measuredFdti} + {measuredFrti} <= {ftti}.
+             * Specializes `TechnicalSafetyRequirement` and reuses its inherited `ftti`
+             * and `safeState` features so `#tsr` requirements satisfy SysML v2's
+             * single-requirement-definition rule with zero duplicated features.
              */
+            attribute :>> ftti [1];
             attribute faultPresent : Boolean;
             attribute faultDetected : Boolean;
             attribute safeStateEntered : Boolean;
             attribute measuredFdti : DurationValue;
             attribute measuredFrti : DurationValue;
-            attribute maxFtti : DurationValue;
-            ref state safeState : SafeState [1..*];
 
             assume constraint {
                 faultPresent
             }
             require constraint {
-                faultDetected and safeStateEntered and measuredFdti + measuredFrti <= maxFtti
+                faultDetected and safeStateEntered and measuredFdti + measuredFrti <= ftti
             }
         }
     } // package TimingAndTemplates
@@ -433,8 +452,8 @@ library package Functional_Safety_Metadata {
             doc
             /* Domain-independent ISO 26262 Safety Mechanism metadata for active detection,
              * reaction, or end-to-end elements across heterogeneous SysML v2 kinds
-             * (part, port, connection, action). Domain models (e.g., EGAS) can specialize
-             * this metadata to add domain-specific fields such as `monitoringLevel`.
+             * (part, port, connection, action). Domain models can specialize this metadata
+             * to add project-specific classification or fault-mode fields.
              */
             attribute smId : String;
             attribute kind : MechanismKind;
@@ -579,4 +598,4 @@ library package Functional_Safety_Metadata {
             attribute demonstrated : Boolean default false;
         }
     } // package ArchitectureAndAnalysis
-} // library package Functional_Safety_Metadata
+} // library package FunctionalSafetySemanticLibrary
