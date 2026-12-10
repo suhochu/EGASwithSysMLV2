@@ -98,7 +98,7 @@ package EgasArch_Views {
         filter not (hastype SysML::ItemUsage);
     }
 
-// 2) Layer-0 ECU 내부: EGAS 3-Level 아키텍처 (LC-01 ~ LC-06 + 15개 내부 채널)
+    // 2) Layer-0 ECU 내부: EGAS 3-Level 아키텍처 (LC-01 ~ LC-06 + 15개 내부 채널)
     view <'VW-04-2'> logicalEcuInternalView : InterconnectionView {
         doc
         /* Layer-0 ECU Internal 3-Level Monitoring Architecture (LC-01 ~ LC-06, EGAS Fig 3). */
@@ -126,44 +126,47 @@ package EgasArch_Views {
         expose EgasArch_Tv_Hardware::technicalEgasPlatform;
         expose EgasArch_Tv_Hardware::technicalEgasPlatform::*;
         filter not (hastype SysML::ItemUsage);
-            //  filter not (hastype SysML::AttributeUsage);
+        //  filter not (hastype SysML::AttributeUsage);
     }
 
     // =========================================================================
     // Views Satisfying VP-02: Functional Safety Concept & Fault Ontology
     // =========================================================================
-view <'VW-06'> safetyRequirementsTraceMatrix : MVD::MatrixView {
-    doc
-    /* End-to-end derivation matrix: Concerns -> SG-01 -> FSR-01~07 -> SYSR-01~21 -> SUD-L2-01~06. */
-    satisfy vp02_functionalSafetyConcept;
+    view <'VW-06'> safetyRequirementsTraceMatrix : MVD::MatrixView {
+        doc
+        /* End-to-end derivation matrix: Concerns -> SG-01 -> FSR-01~07 -> SYSR-01~21 -> SUD-L2-01~06. */
+        satisfy vp02_functionalSafetyConcept;
 
-    // 행(상위 원본 #original): Concern, SG-01, FSR-01~07, SYSR-01~21
-    view :>> rowView {
-        expose EgasArch_Needs_Concern::*;
-        expose EgasArch_Safety_Goal::*;
-        expose EgasArch_Shr_Fsr::*;
-        expose EgasArch_Sysr_Requirement::*;
-        filter @SysML::RequirementUsage;
+        view :>> rowView {
+            attribute :>> includeReferenceElements = true;
+            attribute :>> representation = Rep::combinedName;
+            expose EgasArch_Needs_Concern::*;
+            expose EgasArch_Safety_Goal::*;
+            expose EgasArch_Shr_Fsr::*;
+            expose EgasArch_Sysr_Requirement::*;
+            filter @ SysML::RequirementUsage;
+        }
+
+        view :>> columnView {
+            attribute :>> includeReferenceElements = true;
+            attribute :>> representation = Rep::combinedName;
+            attribute :>> verticalColumnNames = true;
+            expose EgasArch_Safety_Goal::*;
+            expose EgasArch_Shr_Fsr::*;
+            expose EgasArch_Sysr_Requirement::*;
+            expose EgasArch_Sysr_L2Monitor::*;
+            filter @ SysML::RequirementUsage;
+        }
+
+        view :>> cellView {
+            expose EgasArch_Safety_Goal::**;
+            expose EgasArch_Shr_Fsr::**;
+            expose EgasArch_Sysr_Requirement::**;
+            expose EgasArch_Sysr_L2Monitor::**;
+            attribute :>> direction = Dir::row2col;
+        }
     }
 
-    // 열(하위 파생 #derive): SG-01, FSR-01~07, SYSR-01~21, SUD-L2-01~06
-    view :>> columnView {
-        expose EgasArch_Safety_Goal::*;
-        expose EgasArch_Shr_Fsr::*;
-        expose EgasArch_Sysr_Requirement::*;
-        expose EgasArch_Sysr_L2Monitor::*;
-        filter @SysML::RequirementUsage;
-    }
-
-    // 셀(#derivation connection 수집 — 요구사항 내부 중첩 관계 포함을 위해 ::** 사용)
-    view :>> cellView {
-        expose EgasArch_Safety_Goal::**;
-        expose EgasArch_Shr_Fsr::**;
-        expose EgasArch_Sysr_Requirement::**;
-        expose EgasArch_Sysr_L2Monitor::**;
-        attribute :>> direction = Dir::row2col;
-    }
-}
     view <'VW-07'> faultPropagationOntologyView : GeneralView {
         doc
         /* ISO 26262-1 causal ontology view: FLT-01~06 -> ERR-01~06 -> FAIL-01~03 -> SZ-01
@@ -190,7 +193,7 @@ view <'VW-06'> safetyRequirementsTraceMatrix : MVD::MatrixView {
         expose EgasArch_Tv_Hardware::**;
         expose EgasArch_Tv_Tasks::*;
         expose EgasArch_Tv_Deployment::*;
-        filter @ SafetyMechanism;
+        // filter @ SafetyMechanism;
     }
 
     view <'VW-09'> smDeploymentAllocationView : GeneralView {

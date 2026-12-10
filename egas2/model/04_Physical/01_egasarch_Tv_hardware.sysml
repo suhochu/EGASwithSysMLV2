@@ -185,7 +185,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end driverEnd : PowerDrivePort;
-        end loadEnd : ~PowerDrivePort;
+        end loadEnd;
 
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;

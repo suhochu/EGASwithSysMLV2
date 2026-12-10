@@ -49,12 +49,12 @@ package EgasArch_Needs_Concern {
     }
 
     // Concern usages referenced as #original endpoints in #derivation connections (SG / SHR)
-    concern unintendedAccelerationConcern : UnintendedAccelerationConcern;
-    concern hardwareFailureConcern : HardwareFailureConcern;
-    concern functionalSafetyConcern : FunctionalSafetyConcern;
-    concern torqueArbitrationConcern : TorqueArbitrationConcern;
-    concern preciseControlConcern : PreciseControlConcern;
-    concern drivabilityAndResponseConcern : DrivabilityAndResponseConcern;
+    concern <'Concern-01'> unintendedAccelerationConcern : UnintendedAccelerationConcern;
+    concern <'Concern-02'> hardwareFailureConcern : HardwareFailureConcern;
+    concern <'Concern-03'> functionalSafetyConcern : FunctionalSafetyConcern;
+    concern <'Concern-04'> torqueArbitrationConcern : TorqueArbitrationConcern;
+    concern <'Concern-05'> preciseControlConcern : PreciseControlConcern;
+    concern <'Concern-06'> drivabilityAndResponseConcern : DrivabilityAndResponseConcern;
 
     #GoalConflict dependency arbitrationConflictsDrivability
         from TorqueArbitrationConcern

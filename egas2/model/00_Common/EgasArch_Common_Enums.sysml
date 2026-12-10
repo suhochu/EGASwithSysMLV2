@@ -81,8 +81,10 @@ package EgasArch_Common_Enums {
     }
 
     enum def SafetyRequirementLevel {
-        enum FSR;
-        enum TSR;
+        enum FSR; // Functional Safety Requirement
+        enum TSR; // Technical Safety Requirement
+        enum SSR; // System Safety Requirement
+        enum HSR; // Hardware Safety Requirement
     }
 
     enum def AsilOrigin {

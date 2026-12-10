@@ -405,8 +405,10 @@ package EgasArch_Common_Enums {
     }
 
     enum def SafetyRequirementLevel {
-        enum FSR;
-        enum TSR;
+        enum FSR; // Functional Safety Requirement
+        enum TSR; // Technical Safety Requirement
+        enum SSR; // System Safety Requirement
+        enum HSR; // Hardware Safety Requirement
     }
 
     enum def AsilOrigin {
@@ -807,6 +809,14 @@ package EgasArch_Common_Signals {
         /* L2: result of permissible vs. actual torque comparison */
         attribute excessDetected : Boolean;
     }
+
+    item def TorqueMonitorStatus {
+    doc
+    /* L2: observable torque monitoring snapshot (permissible vs. actual torque & excess flag) */
+    attribute permissibleTorque : TorqueQuantity;
+    attribute actualTorque : TorqueQuantity;
+    attribute excessDetected : Boolean;
+}
     item def SafeStateRequest {
         doc
         /* L2: confirmed torque excess or sensor/actuator fault requesting safe state */
@@ -900,7 +910,7 @@ package EgasArch_Obj_Objective {
      */
     private import EgasArch_Common_Metadata::*;
     private import EgasArch_Common_Enums::*;
-
+    // Todo 여기의 이 Objective가 필요한가? Readme 에 있는 목표랑은 상충됨
     requirement def SafeTorqueObjective {
         doc
         /* EGAS torque control shall provide the requested torque without unintended acceleration. */
@@ -972,12 +982,12 @@ package EgasArch_Needs_Concern {
     }
 
     // Concern usages referenced as #original endpoints in #derivation connections (SG / SHR)
-    concern unintendedAccelerationConcern : UnintendedAccelerationConcern;
-    concern hardwareFailureConcern : HardwareFailureConcern;
-    concern functionalSafetyConcern : FunctionalSafetyConcern;
-    concern torqueArbitrationConcern : TorqueArbitrationConcern;
-    concern preciseControlConcern : PreciseControlConcern;
-    concern drivabilityAndResponseConcern : DrivabilityAndResponseConcern;
+    concern <'Concern-01'> unintendedAccelerationConcern : UnintendedAccelerationConcern;
+    concern <'Concern-02'> hardwareFailureConcern : HardwareFailureConcern;
+    concern <'Concern-03'> functionalSafetyConcern : FunctionalSafetyConcern;
+    concern <'Concern-04'> torqueArbitrationConcern : TorqueArbitrationConcern;
+    concern <'Concern-05'> preciseControlConcern : PreciseControlConcern;
+    concern <'Concern-06'> drivabilityAndResponseConcern : DrivabilityAndResponseConcern;
 
     #GoalConflict dependency arbitrationConflictsDrivability
         from TorqueArbitrationConcern
@@ -1017,8 +1027,8 @@ package EgasArch_Needs_Stakeholder {
         doc
         /* 운전자: 가속, 제동, 크루즈 컨트롤을 직접 조작한다. */
         :>> priority = StakeholderPriorityKind::Critical;
-        port pedalActuation : ~DriverPedalActuationPort;
-        port brakeActuation : ~DriverBrakeActuationPort;
+        port P_pedalActuation : ~DriverPedalActuationPort;
+        port P_brakeActuation : ~DriverBrakeActuationPort;
     }
 
     part def SafetyRegulator :> EgasStakeholder {
@@ -1196,10 +1206,11 @@ package EgasArch_Ctx_Context {
 
     // Port Definitions (EGAS-System Boundary & Internal Interfaces)
 
-    port def TorqueMonitorPort {
-        doc
-        /* ECU 내부 감시 포트. 감시 토크 값을 노출하며 EgasContext의 외부 connect 대상이 아니다. */
-    }
+port def TorqueMonitorPort {
+    doc
+    /* ECU 내부 감시 포트. 감시 토크 값 및 초과 판정 상태를 노출하며 EgasContext의 외부 connect 대상이 아니다. */
+    out item monitorStatus : TorqueMonitorStatus;
+}
     port def DriverPedalActuationPort {
         doc
         /* Driver physical actuation -> AccelerationPedal (mechanical/human input) */
@@ -1408,15 +1419,23 @@ package EgasArch_Ctx_Context {
         part fuelSystem : FuelInjectionIgnitionSystem;
         part dashboard : DashboardHMI;
 
-        connect driver.pedalActuation to egas.driverPedalInput;
-        connect driver.brakeActuation to brake.driverInput;
-        connect brake.brakeOutput to egas.brakeInput;
-        connect ccLever.ccOutput to egas.cruiseControlInput;
-        connect externalEcu.requestOutput to egas.torqueIntervention;
-        connect engine.sensorOutput to egas.sensorInput;
-        connect egas.airIntake to engine.airInput;
-        connect egas.fuelCommand to fuelSystem.commandInput;
-        connect egas.dashboardOutput to dashboard.warningInput;
+        flow of DriverPedalActuation
+            from driver.P_pedalActuation.actuation to egas.driverPedalInput.actuation;
+        flow of DriverBrakeActuation
+            from driver.P_brakeActuation.actuation to brake.driverInput.actuation;
+        flow of BrakePedalPosition
+            from brake.brakeOutput.brakePosition to egas.brakeInput.brakePosition;
+        flow of CruiseControlRequest
+            from ccLever.ccOutput.ccRequest to egas.cruiseControlInput.ccRequest;
+        flow of TorqueInterventionRequest
+            from externalEcu.requestOutput.torqueRequest to egas.torqueIntervention.torqueRequest;
+        flow of EngineSensorData
+            from engine.sensorOutput.engineSensor to egas.sensorInput.engineSensor;
+        flow of IntakeAirFlow from egas.airIntake.airFlow to engine.airInput.airFlow;
+        flow of FuelIgnitionCommand
+            from egas.fuelCommand.fuelCommand to fuelSystem.commandInput.fuelCommand;
+        flow of DashboardWarning
+            from egas.dashboardOutput.warning to dashboard.warningInput.warning;
     }
 } // package EgasArch_Ctx_Context
 
@@ -1978,8 +1997,8 @@ package EgasArch_Scn_Scenario {
             require constraint post_safeStateReached : Postcondition {
                 (ucCutOffRequired implies
                     (isInState(egasSystem.behavior.safeState.fuelCutOff) or
-                     isInState(egasSystem.behavior.safeState.fullCutOff))) and
-                ((not ucCutOffRequired) implies
+                        isInState(egasSystem.behavior.safeState.fullCutOff))) and
+                (not ucCutOffRequired implies
                     isInState(egasSystem.behavior.safeState.torqueLimited))
             }
             require constraint post_frtiWithinBudget : FrtiConstraint {
@@ -1993,11 +2012,6 @@ package EgasArch_Scn_Scenario {
     // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
     // -------------------------------------------------------------------------
     use case <UC1> deliverDriverTorque : NominalUseCase {
-        doc
-        /* Nominal black-box capability: respond to the driver's accelerator pedal
-         * input by delivering air and fuel/ignition commands accurately and within
-         * the pedal response budget (Shr-01, Shr-03).
-         */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor engine : Engine;
@@ -2008,7 +2022,7 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
-            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+            from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
         message engineSensorInput of EngineSensorData
             from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
         message airFlowOutput of IntakeAirFlow
@@ -2028,18 +2042,17 @@ package EgasArch_Scn_Scenario {
 
         objective deliverDriverTorqueObjective {
             doc
-            /* Track driver torque demand in steady state and output air/fuel commands
-             * within the pedal response budget (measured from pedalInput arrival at EGAS).
+            /* Nominal black-box capability: respond to the driver's accelerator pedal
+             * input by delivering air and fuel/ignition commands accurately and within
+             * the pedal response budget (Shr-01, Shr-03).
              */
             assume constraint pre_drivingMode : Precondition {
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
             require constraint post_nominalDelivery : Postcondition {
                 // Note: TimeOf(m.endShot) is equivalent to TimeOf(m) + DurationOf(m)
-                (TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot))
-                    <= pedalResponseBudget and
-                (TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot))
-                    <= pedalResponseBudget and
+                TimeOf(airFlowOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(pedalInput.endShot) <= pedalResponseBudget and
                 steadyStateTrackingError <= steadyStateTrackingLimit
             }
         }
@@ -2053,12 +2066,6 @@ package EgasArch_Scn_Scenario {
     // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
     // -------------------------------------------------------------------------
     use case <UC2> overrideTorqueOnBrake : NominalUseCase {
-        doc
-        /* Nominal arbitration capability: while the driver requests propulsion by
-         * accelerator pedal (or cruise control) and operates the service brake,
-         * give brake priority, limit propulsion power within the intervention
-         * response budget, and return to driver demand on release (Shr-05).
-         */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor ccLever : CruiseControlLever [0..1];
@@ -2068,11 +2075,11 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
-            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+            from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
         message ccRequestInput of CruiseControlRequest
             from ccLever.ccOutput.ccRequest to egasSystem.cruiseControlInput.ccRequest;
         message pressBrakePedal of DriverBrakeActuation
-            from driver.brakeActuation.actuation to brake.driverInput.actuation;
+            from driver.P_brakeActuation.actuation to brake.driverInput.actuation;
         message brakeInput of BrakePedalPosition
             from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
         message engineSensorInput of EngineSensorData
@@ -2101,36 +2108,29 @@ package EgasArch_Scn_Scenario {
 
         objective overrideTorqueOnBrakeObjective {
             doc
-            /* Enforce brake override priority within interventionResponseBudget and
-             * return to driverDemand once brake override is released (Shr-05).
+            /* Nominal arbitration capability: while the driver requests propulsion by
+             * accelerator pedal (or cruise control) and operates the service brake,
+             * give brake priority, limit propulsion power within the intervention
+             * response budget, and return to driver demand on release (Shr-05).
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_brakeOverrideResponse : Postcondition {
-                (TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot))
-                    <= interventionResponseBudget and
-                (TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot))
-                    <= interventionResponseBudget and
+                TimeOf(airFlowOutput) - TimeOf(brakeInput.endShot) <= interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(brakeInput.endShot) <=
+                interventionResponseBudget and
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
         }
 
-        dependency uc2RefinesShr05
-            from overrideTorqueOnBrake
-            to BrakeOverrideRequirement;
+        dependency uc2RefinesShr05 from overrideTorqueOnBrake to BrakeOverrideRequirement;
     }
 
     // -------------------------------------------------------------------------
     // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
     // -------------------------------------------------------------------------
     use case <UC3> handleExternalTorqueIntervention : NominalUseCase {
-        doc
-        /* Nominal arbitration capability: upon a valid torque reduction request from
-         * an external ECU (e.g., ESP, TCU, AC), reduce air and fuel/ignition commands
-         * within the intervention response budget and return to driver demand once
-         * released (Shr-02).
-         */
         subject :>> egasSystem : EgasSystem;
         actor externalEcu : AddEcu;
         actor engine : Engine;
@@ -2138,7 +2138,8 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message externalRequestInput of TorqueInterventionRequest
-            from externalEcu.requestOutput.torqueRequest to egasSystem.torqueIntervention.torqueRequest;
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
         message engineSensorInput of EngineSensorData
             from engine.sensorOutput.engineSensor to egasSystem.sensorInput.engineSensor;
         message airFlowOutput of IntakeAirFlow
@@ -2162,17 +2163,19 @@ package EgasArch_Scn_Scenario {
 
         objective handleExternalTorqueInterventionObjective {
             doc
-            /* Apply valid external torque reduction within interventionResponseBudget
-             * and return to driverDemand upon release (Shr-02).
+            /* Nominal arbitration capability: upon a valid torque reduction request from
+             * an external ECU (e.g., ESP, TCU, AC), reduce air and fuel/ignition commands
+             * within the intervention response budget and return to driver demand once
+             * released (Shr-02).
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
             require constraint post_externalReductionResponse : Postcondition {
-                (TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot))
-                    <= interventionResponseBudget and
-                (TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot))
-                    <= interventionResponseBudget and
+                TimeOf(airFlowOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
+                TimeOf(fuelCommandOutput) - TimeOf(externalRequestInput.endShot) <=
+                interventionResponseBudget and
                 isInState(egasSystem.behavior.normalDriving.driverDemand)
             }
         }
@@ -2186,12 +2189,6 @@ package EgasArch_Scn_Scenario {
     // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
     // -------------------------------------------------------------------------
     use case <UC4> protectExternalTorqueRequest : SafetyUseCase {
-        doc
-        /* Safety capability (FDTI + Included FRTI -> FTTI): detect a faulty,
-         * corrupted, or missing torque-increasing request from an external ECU
-         * (transmission path / actuality check) within FDTI, inhibit the request,
-         * and transition to safeState.torqueLimited via UC_Common within FTTI (FSR-04).
-         */
         subject :>> egasSystem : EgasSystem;
         actor externalEcu : AddEcu;
         actor engine : Engine;
@@ -2214,7 +2211,8 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Message (Port-to-Port Item Transfer with Named Payload for Fault Condition)
         message externalRequestInput of faultyRequest : TorqueInterventionRequest
-            from externalEcu.requestOutput.torqueRequest to egasSystem.torqueIntervention.torqueRequest;
+            from externalEcu.requestOutput.torqueRequest
+            to egasSystem.torqueIntervention.torqueRequest;
 
         // 2. Included Safe-State Transition (FRTI Scope -> Stage 1 TorqueLimited)
         include use case enterSafeState :> transitionToSafeState {
@@ -2232,8 +2230,10 @@ package EgasArch_Scn_Scenario {
 
         objective protectExternalTorqueRequestObjective {
             doc
-            /* Detect and confirm a faulty external torque-increasing request within FDTI,
-             * inhibit the request, and reach safeState.torqueLimited via UC_Common within FTTI.
+            /* Safety capability (FDTI + Included FRTI -> FTTI): detect a faulty,
+             * corrupted, or missing torque-increasing request from an external ECU
+             * (transmission path / actuality check) within FDTI, inhibit the request,
+             * and transition to safeState.torqueLimited via UC_Common within FTTI (FSR-04).
              */
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
@@ -2272,12 +2272,6 @@ package EgasArch_Scn_Scenario {
     // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
     // -------------------------------------------------------------------------
     use case <UC5> monitorAndProtectTorque : SafetyUseCase {
-        doc
-        /* Core safety capability (FDTI + Included FRTI -> FTTI): prevent unintended
-         * vehicle acceleration under sensor, actuator, torque-excess, or controller
-         * faults by confirming the fault within FDTI and delegating the safe-state
-         * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
-         */
         subject :>> egasSystem : EgasSystem;
         actor driver : Driver;
         actor brake : Brake;
@@ -2295,8 +2289,7 @@ package EgasArch_Scn_Scenario {
         event occurrence faultOnset;
         event occurrence confirmedFault;
 
-        attribute actualFdti : DurationQuantity =
-            TimeOf(confirmedFault) - TimeOf(faultOnset);
+        attribute actualFdti : DurationQuantity = TimeOf(confirmedFault) - TimeOf(faultOnset);
 
         assert constraint inv_systemOperational : Invariant {
             doc
@@ -2306,7 +2299,7 @@ package EgasArch_Scn_Scenario {
 
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
-            from driver.pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
+            from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
         message brakeInput of BrakePedalPosition
             from brake.brakeOutput.brakePosition to egasSystem.brakeInput.brakePosition;
         message ccRequestInput of CruiseControlRequest
@@ -2337,8 +2330,10 @@ package EgasArch_Scn_Scenario {
 
         objective protectAgainstUnintendedAccelerationObjective {
             doc
-            /* Detect and confirm sensor, actuator, torque-excess, or controller faults
-             * within FDTI and reach a controllable safe state within FTTI (FDTI + FRTI <= FTTI).
+            /* Core safety capability (FDTI + Included FRTI -> FTTI): prevent unintended
+             * vehicle acceleration under sensor, actuator, torque-excess, or controller
+             * faults by confirming the fault within FDTI and delegating the safe-state
+             * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
              */
             assume constraint pre_monitoringActive : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
@@ -3842,10 +3837,91 @@ package EgasArch_Sysr_L2Monitor {
     }
 } // package EgasArch_Sysr_L2Monitor
 
+##01_Requirements/Functional_Safety_Metadata.sysml##
+library package functionalSafetyMetadata {
+    private import SysML::*;
+    private import Metaobjects::SemanticMetadata;
+    private import ScalarValues::*;
+    private import ISQ::*;
+
+    enum def AsilLevel {
+        enum QM;
+        enum A;
+        enum B;
+        enum C;
+        enum D;
+    }
+
+    enum def SeverityClass {
+        enum S0;
+        enum S1;
+        enum S2;
+        enum S3;
+    }
+
+    enum def ExposureClass {
+        enum E0;
+        enum E1;
+        enum E2;
+        enum E3;
+        enum E4;
+    }
+
+    enum def ControllabilityClass {
+        enum C0;
+        enum C1;
+        enum C2;
+        enum C3;
+    }
+
+    attribute def SecRating {
+        attribute severity : SeverityClass;
+        attribute exposure : ExposureClass;
+        attribute controllability : ControllabilityClass;
+    }
+
+    enum def SafetyRequirementLevel {
+        enum FSR; // Functional Safety Requirement
+        enum TSR; // Technical Safety Requirement
+        enum SSR; // System Safety Requirement
+        enum HSR; // Hardware Safety Requirement
+    }
+
+    item def HazardousEvent {
+        doc
+        /* One HARA row. rating is left out when EGAS excludes the hazardous event from consideration. */
+
+        attribute hazard : String [1];
+        attribute asil : AsilLevel [1];
+        attribute rating : SecRating [0..1];
+        attribute exclusionReason : String [0..1];
+    }
+
+    requirement def SafetyGoal {
+        attribute ftti : DurationValue;
+        attribute asil : AsilLevel;
+        item hazardousEvent : HazardousEvent;
+        ref state safeState [1..*];
+    }
+
+    requirement def FunctionalSafetyRequirement {
+        ref requirement safetyGoal : SafetyGoal [1];
+        attribute asil : AsilLevel;
+        attribute ftti : DurationValue [0..1];
+        ref state safeState [0..*];
+    }
+
+    abstract requirement functionalSafetyRequirement : FunctionalSafetyRequirement;
+
+    metadata def <fsr> FunctionalSafetyRequirementMetadata :> SemanticMetadata {
+        :> annotatedElement : SysML::RequirementUsage;
+        :> baseType = functionalSafetyRequirement meta SysML::RequirementDefinition;
+    }
+} // library package functionalSafetyMetadata
+
 ##02_Functional/01_EgasArch_Fbb_Function.sysml##
 package EgasArch_Fbb_Function {
     private import ScalarValues::Boolean;
-    private import ScalarValues::String;
     private import ModelingMetadata::*;
     private import EgasArch_Common_Enums::ValueStatusKind;
     private import EgasArch_Common_Metadata::*;
@@ -3854,8 +3930,8 @@ package EgasArch_Fbb_Function {
     private import EgasArch_Shr_Fsr::*;
     private import EgasArch_Beh_Behavior::*;
 
-    // activeStates references the authoritative operating states defined in
-    // EgasArch_Beh_Behavior::EgasBehavior (normalDriving.*, safeState.*).
+    // activeStates strongly references the authoritative operating states of
+    // EgasArch_Beh_Behavior::l2Behavior (zero String literals -> Reasoner-ready).
     action def <'UF-01'> TorqueComparisonFunction {
         doc
         /* UF-01: compare the actual engine torque with the permissible torque derived
@@ -3868,10 +3944,7 @@ package EgasArch_Fbb_Function {
         in torqueRequest : TorqueInterventionRequest;
         in engineSensor : EngineSensorData;
         out excessFlag : TorqueExcessFlag;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-02'> ExcessConfirmationFunction {
@@ -3881,10 +3954,7 @@ package EgasArch_Fbb_Function {
          */
         in excessFlag : TorqueExcessFlag;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-03'> SafeStateEnforcementFunction {
@@ -3902,11 +3972,7 @@ package EgasArch_Fbb_Function {
         out safeDemand : TorqueDemand;
         out injectionCutOffOut : InjectionCutOffRequest;
         out warning : DashboardWarning;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-04'> PedalSensorFaultDetectionFunction {
@@ -3916,10 +3982,7 @@ package EgasArch_Fbb_Function {
          */
         in pedalPosition : AccelerationPedalPosition;
         out pedalFault : PedalFaultStatus;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-05'> LimpHomeTorqueLimitFunction {
@@ -3933,7 +3996,7 @@ package EgasArch_Fbb_Function {
         in safeStateRequest : SafeStateRequest;
         in demand : TorqueDemand;
         out limitedDemand : TorqueDemand;
-        attribute activeStates : String [1..*] = "safeState.torqueLimited";
+        ref state activeStates [1..*];
     }
 
     action def <'UF-06'> TorqueArbitrationFunction {
@@ -3952,11 +4015,7 @@ package EgasArch_Fbb_Function {
         in externalRequestFault : ExternalRequestFaultStatus;
         in safeStateRequest : SafeStateRequest;
         out demand : TorqueDemand;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-07'> PedalOutputResponseFunction {
@@ -3975,18 +4034,14 @@ package EgasArch_Fbb_Function {
         out throttleCommand : ThrottleControlCommand;
         out fuelCommand : FuelIgnitionCommand;
         attribute shutOffLatched : Boolean = true {
-            @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e403", "EGAS-e404",); }
+            @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e403", "EGAS-e404"); }
             @ValueStatus {
                 status = ValueStatusKind::pilotAssumed;
                 rationale =
                     "EGAS tests the shut off path once per driving cycle (e403) and allows engine drive only after the test succeeds (e404) but gives no latch rule; the latch, its release by a new driving cycle and the Boolean default are pilot derivations, not a catalog value, and not approved (OI-24).";
             }
         }
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-08'> ControllerMonitoringFunction {
@@ -3999,11 +4054,7 @@ package EgasArch_Fbb_Function {
         in qnaAnswer : QnaAnswer;
         out qnaQuestion : QnaQuestion;
         out shutOffRequest : ShutOffRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-09'> QnaAnsweringFunction {
@@ -4013,11 +4064,7 @@ package EgasArch_Fbb_Function {
          */
         in qnaQuestion : QnaQuestion;
         out qnaAnswer : QnaAnswer;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-10'> ThrottleSensorFaultDetectionFunction {
@@ -4030,10 +4077,7 @@ package EgasArch_Fbb_Function {
         in throttleFeedback : ThrottlePositionFeedback;
         out throttleFault : ThrottleFaultStatus;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-11'> ExternalTorqueRequestProtectionFunction {
@@ -4046,10 +4090,7 @@ package EgasArch_Fbb_Function {
         in cruiseControl : CruiseControlRequest;
         out externalRequestFault : ExternalRequestFaultStatus;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-12'> ActuatorErrorDetectionFunction {
@@ -4064,10 +4105,7 @@ package EgasArch_Fbb_Function {
         in engineSensor : EngineSensorData;
         out injectionCutOff : InjectionCutOffRequest;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-13'> BrakeAndCruiseSensorFaultDetectionFunction {
@@ -4079,10 +4117,7 @@ package EgasArch_Fbb_Function {
         in brakePosition : BrakePedalPosition;
         in cruiseControl : CruiseControlRequest;
         out safeStateRequest : SafeStateRequest;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-14'> PedalSensingFunction {
@@ -4093,10 +4128,7 @@ package EgasArch_Fbb_Function {
          */
         in driverPedal : DriverPedalActuation;
         out pedalPosition : AccelerationPedalPosition;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-15'> ThrottleActuationAndSensingFunction {
@@ -4108,11 +4140,7 @@ package EgasArch_Fbb_Function {
         in throttleCommand : ThrottleControlCommand;
         out airFlow : IntakeAirFlow;
         out throttleFeedback : ThrottlePositionFeedback;
-        attribute activeStates : String [1..*] = (
-            "normalDriving.driverDemand", "normalDriving.externalIntervention",
-            "normalDriving.brakeOverride", "safeState.torqueLimited", "safeState.fuelCutOff",
-            "safeState.fullCutOff",
-        );
+        ref state activeStates [1..*];
     }
 
     action def <'UF-G1'> EgasUserFunctions {
@@ -4122,6 +4150,16 @@ package EgasArch_Fbb_Function {
          * FSR-01 ~ FSR-07 (7/7), and SYSR-01 ~ SYSR-21 (21/21). Specialized by
          * EgasUserFunctionsWb in EgasArch_Fwb_Function.
          */
+        // System Boundary Inputs (5) & Outputs (3) aligned 1:1 with EgasSystem
+        in driverPedal : DriverPedalActuation;
+        in cruiseControl : CruiseControlRequest;
+        in brakePosition : BrakePedalPosition;
+        in torqueRequest : TorqueInterventionRequest;
+        in engineSensor : EngineSensorData;
+        out airFlow : IntakeAirFlow;
+        out fuelCommand : FuelIgnitionCommand;
+        out warning : DashboardWarning;
+
         action torqueComparison : TorqueComparisonFunction;
         action excessConfirmation : ExcessConfirmationFunction;
         action safeStateEnforcement : SafeStateEnforcementFunction;
@@ -4137,6 +4175,31 @@ package EgasArch_Fbb_Function {
         action brakeAndCruiseSensorFaultDetection : BrakeAndCruiseSensorFaultDetectionFunction;
         action pedalSensing : PedalSensingFunction;
         action throttleActuationAndSensing : ThrottleActuationAndSensingFunction;
+
+        // System Boundary Parameter Bindings (zero dangling pins across UF-01 ~ UF-15)
+        bind driverPedal = pedalSensing.driverPedal;
+
+        bind cruiseControl = torqueComparison.cruiseControl;
+        bind cruiseControl = torqueArbitration.cruiseControl;
+        bind cruiseControl = externalTorqueRequestProtection.cruiseControl;
+        bind cruiseControl = brakeAndCruiseSensorFaultDetection.cruiseControl;
+
+        bind brakePosition = torqueComparison.brakePosition;
+        bind brakePosition = torqueArbitration.brakePosition;
+        bind brakePosition = brakeAndCruiseSensorFaultDetection.brakePosition;
+
+        bind torqueRequest = torqueComparison.torqueRequest;
+        bind torqueRequest = torqueArbitration.torqueRequest;
+        bind torqueRequest = externalTorqueRequestProtection.torqueRequest;
+
+        bind engineSensor = torqueComparison.engineSensor;
+        bind engineSensor = pedalOutputResponse.engineSensor;
+        bind engineSensor = throttleSensorFaultDetection.engineSensor;
+        bind engineSensor = actuatorErrorDetection.engineSensor;
+
+        bind throttleActuationAndSensing.airFlow = airFlow;
+        bind pedalOutputResponse.fuelCommand = fuelCommand;
+        bind safeStateEnforcement.warning = warning;
 
         // Pedal sensing (boundary DriverPedalActuation -> redundant PVS1/PVS2)
         flow pedalSensing.pedalPosition to torqueComparison.pedalPosition;
@@ -6235,7 +6298,7 @@ package EgasArch_Lwb_Behavior {
     }
 } // package EgasArch_Lwb_Behavior
 
-##04_Physical/01_egasArch_Tv_hardware.sysml##
+##04_Physical/01_egasarch_Tv_hardware.sysml##
 package EgasArch_Tv_Hardware {
     doc
     /* SPES 2020 Technical Viewpoint - Hardware Topology & Communication Resources
@@ -6279,10 +6342,19 @@ package EgasArch_Tv_Hardware {
     }
 
     // Physical Hardware Interface Ports
-    port def PhysicalBusPort;
-    port def AnalogLinePort;
-    port def PowerDrivePort;
-    port def DiscreteShutOffPort;
+    port def PhysicalBusPort {
+        out item txFrame;
+        in item rxFrame;
+    }
+    port def AnalogLinePort {
+        out attribute analogSignal : Real;
+    }
+    port def PowerDrivePort {
+        out attribute driveSignal : Real;
+    }
+    port def DiscreteShutOffPort {
+        out attribute shutOffActive : Boolean;
+    }
 
     // =========================================================================
     // 2. Physical Communication Resources as Typed `connection def` (SPES 7.2.4/7.2.5)
@@ -6332,7 +6404,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end mcuEnd : PhysicalBusPort;
-        end asicEnd : PhysicalBusPort;
+        end asicEnd : ~PhysicalBusPort;
 
         @SafetyMechanism {
             smId = "SM-CH-02";
@@ -6357,8 +6429,8 @@ package EgasArch_Tv_Hardware {
          */
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
-        end sensorEnd : AnalogLinePort;
-        end mcuEnd : AnalogLinePort;
+        end sensorEnd;
+        end mcuEnd : ~AnalogLinePort;
 
         @SafetyMechanism {
             smId = "SM-CH-03";
@@ -6385,7 +6457,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end sourceEnd : DiscreteShutOffPort;
-        end targetEnd : DiscreteShutOffPort;
+        end targetEnd : ~DiscreteShutOffPort;
 
         @SafetyMechanism {
             smId = "SM-CH-04";
@@ -6414,7 +6486,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end driverEnd : PowerDrivePort;
-        end loadEnd : PowerDrivePort;
+        end loadEnd;
 
         @ValueStatus {
             status = ValueStatusKind::pilotAssumed;
@@ -6437,9 +6509,9 @@ package EgasArch_Tv_Hardware {
         attribute hasMpuProtection : Boolean = true;
         attribute hasDualAdcChannels : Boolean = true;
 
-        port pvsAnalogIn : AnalogLinePort;
-        port tpsAnalogIn : AnalogLinePort;
-        port engineSensorIn : AnalogLinePort;
+        port pvsAnalogIn : ~AnalogLinePort;
+        port tpsAnalogIn : ~AnalogLinePort;
+        port engineSensorIn : ~AnalogLinePort;
         port canInterface : PhysicalBusPort;
         port spiQnaPort : PhysicalBusPort;
         port powerStageCtrlOut : PowerDrivePort;
@@ -6473,7 +6545,7 @@ package EgasArch_Tv_Hardware {
         :>> asilCapability = AsilLevel::B;
         attribute monitorsMcuPowerAndReset : Boolean = true;
 
-        port spiQnaPort : PhysicalBusPort;
+        port spiQnaPort : ~PhysicalBusPort;
         port hardwiredShutOffOut : DiscreteShutOffPort {
             @SafetyMechanism {
                 smId = "SM-PT-02";
@@ -6514,9 +6586,9 @@ package EgasArch_Tv_Hardware {
         attribute hasIndependentHardwareShutOff : Boolean = true;
         attribute shutOffSwitchingTime : DurationQuantity = 5 [milli * s];
 
-        port mcuCtrlIn : PowerDrivePort;
-        port l2IcoIn : DiscreteShutOffPort;
-        port l3ShutOffIn : DiscreteShutOffPort;
+        port mcuCtrlIn : ~PowerDrivePort;
+        port l2IcoIn : ~DiscreteShutOffPort;
+        port l3ShutOffIn : ~DiscreteShutOffPort;
         port throttleDriveOut : PowerDrivePort;
         port fuelInjectorOut : PowerDrivePort;
 
@@ -6566,7 +6638,7 @@ package EgasArch_Tv_Hardware {
         attribute channelCount : Integer = 2;
         attribute defaultMechanicalSpringReturn : Boolean = true;
 
-        port throttleDriveIn : PowerDrivePort;
+        port throttleDriveIn : ~PowerDrivePort;
         port tpsAnalogOut : AnalogLinePort;
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e77", "EGAS-e96", "EGAS-e154"); }
@@ -6587,7 +6659,7 @@ package EgasArch_Tv_Hardware {
          * connections (no redundant intermediate bus parts).
          */
         port vehicleCanIn : PhysicalBusPort;
-        port engineSensorIn : AnalogLinePort;
+        port engineSensorIn : ~AnalogLinePort;
         port fuelInjectorOut : PowerDrivePort;
 
         part pedalHw : PedalSensorAssemblyHw;
@@ -8194,7 +8266,7 @@ package EgasArch_Viewpoints {
     // =========================================================================
     // VP-01: SPES 2020 4-Viewpoint Architecture Consistency (Goal 1)
     // =========================================================================
-    viewpoint def SpesArchitectureViewpoint {
+    viewpoint <'VP-01'> vp01_spesArchitecture {
         doc
         /* Frames end-to-end SPES 2020 decomposition across Requirements (Context &
          * Operational Scenarios UC1~UC5/UC_Common), Functional (UF-01~15 / FN-01~26),
@@ -8210,12 +8282,10 @@ package EgasArch_Viewpoints {
         frame concern drivability : DrivabilityAndResponseConcern;
     }
 
-    viewpoint <'VP-01'> vp01_spesArchitecture : SpesArchitectureViewpoint;
-
     // =========================================================================
     // VP-02: ISO 26262 Functional Safety Concept & Fault Ontology (Goals 1 & 3)
     // =========================================================================
-    viewpoint def FunctionalSafetyConceptViewpoint {
+    viewpoint <'VP-02'> vp02_functionalSafetyConcept {
         doc
         /* Frames ISO 26262 safety traceability from HARA (SZ-01~04) and Safety Goal
          * (SG-01) through FSR-01~07, SYSR-01~21, and SUD-L2-01~06, together with
@@ -8228,12 +8298,10 @@ package EgasArch_Viewpoints {
         frame concern safetyCompliance : FunctionalSafetyConcern;
     }
 
-    viewpoint <'VP-02'> vp02_functionalSafetyConcept : FunctionalSafetyConceptViewpoint;
-
     // =========================================================================
     // VP-03: End-to-End Safety Mechanism Chain & Deployment (Goal 2)
     // =========================================================================
-    viewpoint def SafetyMechanismChainViewpoint {
+    viewpoint <'VP-03'> vp03_safetyMechanismChain {
         doc
         /* Isolates the 5 End-to-End Safety Mechanisms (LSM-01~05 -> PSM-01~05) and
          * all 22 @SafetyMechanism-tagged active elements (SM-HW, SM-PT, SM-CH,
@@ -8246,12 +8314,10 @@ package EgasArch_Viewpoints {
         frame concern unintendedAccel : UnintendedAccelerationConcern;
     }
 
-    viewpoint <'VP-03'> vp03_safetyMechanismChain : SafetyMechanismChainViewpoint;
-
     // =========================================================================
     // VP-04: MathWorks System Composer & Simulink/Stateflow Integration (Goal 2)
     // =========================================================================
-    viewpoint def SimulinkSimulationViewpoint {
+    viewpoint <'VP-04'> vp04_simulinkSimulation {
         doc
         /* Frames executable simulation artifacts mapped 1:1 to MathWorks tools:
          *   - Stateflow: EgasBehavior & Leaf FSMs (SM-LC04/05/06, SM-SUD02)
@@ -8264,12 +8330,10 @@ package EgasArch_Viewpoints {
         frame concern arbitration : TorqueArbitrationConcern;
     }
 
-    viewpoint <'VP-04'> vp04_simulinkSimulation : SimulinkSimulationViewpoint;
-
     // =========================================================================
     // VP-05: Ontology & Formal Semantic Reasoning (Goal 3)
     // =========================================================================
-    viewpoint def OntologyReasoningViewpoint {
+    viewpoint <'VP-05'> vp05_ontologyReasoning {
         doc
         /* Frames formal constraints and strongly-typed ontology graphs evaluated by
          * a SysML v2 Reasoner prior to simulation: MCU schedulability, L3 Q&A cycle,
@@ -8283,12 +8347,11 @@ package EgasArch_Viewpoints {
         frame concern hwFailure : HardwareFailureConcern;
     }
 
-    viewpoint <'VP-05'> vp05_ontologyReasoning : OntologyReasoningViewpoint;
-
     // =========================================================================
     // VP-06: ISO 26262 V-Model V&V Coverage & Compliance (Goals 1, 2, 3, 4)
     // =========================================================================
-    viewpoint def VandVCoverageViewpoint {
+
+    viewpoint <'VP-06'> vp06_vandVCoverage {
         doc
         /* Frames strict V-Model separation with zero requirement overlap:
          *   - Validation (Clause 8): SG-01 + Shr-01~05 (6 cases)
@@ -8300,8 +8363,6 @@ package EgasArch_Viewpoints {
         frame concern safetyCompliance : FunctionalSafetyConcern;
         frame concern unintendedAccel : UnintendedAccelerationConcern;
     }
-
-    viewpoint <'VP-06'> vp06_vandVCoverage : VandVCoverageViewpoint;
 } // package EgasArch_Viewpoints
 
 ##06_Views/06_2_EgasArch_Views.sysml##
@@ -8316,6 +8377,7 @@ package EgasArch_Views {
     private import StandardViewDefinitions::*;
     private import EgasArch_Common_Metadata::SafetyMechanism;
     private import EgasArch_Viewpoints::*;
+    private import SysideViews::*;
 
     // =========================================================================
     // Views Satisfying VP-01: SPES 2020 4-Viewpoint Architecture Consistency
@@ -8324,59 +8386,153 @@ package EgasArch_Views {
         doc
         /* System boundary, stakeholders, and external actor interconnections (EGAS Fig 1). */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Needs_Stakeholder::*;
         expose EgasArch_Ctx_Context::EgasContext::*;
-        expose EgasArch_Common_Signals::*;
+        filter not (hastype SysML::ItemUsage);
     }
 
-    view <'VW-02'> operationalScenarioView : ActionFlowView {
+    view <'VW-02'> operationalScenarioView : GeneralView {
         doc
-        /* Black-box operational scenarios and timing contracts (UC1 ~ UC5, UC_Common). */
+        /* Black-box operational scenarios (UC1 ~ UC5, UC_Common usages with internals). */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Scn_Scenario::*;
+        expose EgasArch_Scn_Scenario::deliverDriverTorque;
+        expose EgasArch_Scn_Scenario::overrideTorqueOnBrake;
+        expose EgasArch_Scn_Scenario::handleExternalTorqueIntervention;
+        expose EgasArch_Scn_Scenario::protectExternalTorqueRequest;
+        expose EgasArch_Scn_Scenario::monitorAndProtectTorque;
+        expose EgasArch_Scn_Scenario::transitionToSafeState;
     }
 
-    view <'VW-03'> functionalDecompositionView : ActionFlowView {
-        doc
-        /* Functional Black-Box (UF-01~15) and White-Box (FN-01~26) data flows. */
+    // 개별 Usecase Sequence Diagram
+    view <'VW-02a'> uc1SequenceView : SequenceView {
         satisfy vp01_spesArchitecture;
+        expose EgasArch_Scn_Scenario::deliverDriverTorque::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    view <'VW-02b'> uc2SequenceView : SequenceView {
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Scn_Scenario::overrideTorqueOnBrake::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    view <'VW-02c'> uc3SequenceView : SequenceView {
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Scn_Scenario::handleExternalTorqueIntervention::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    view <'VW-02d'> uc4SequenceView : SequenceView {
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Scn_Scenario::protectExternalTorqueRequest::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    view <'VW-02e'> uc5SequenceView : SequenceView {
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Scn_Scenario::monitorAndProtectTorque::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    view <'VW-02f'> ucCommonSequenceView : SequenceView {
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Scn_Scenario::transitionToSafeState::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    view <'VW-03-1'> FbbDecompositionView : ActionFlowView {
+        doc
+        /* Functional Black-Box (UF-01~15) data flows with boundary bindings. */
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Fbb_Function::EgasUserFunctions;
         expose EgasArch_Fbb_Function::EgasUserFunctions::*;
-        expose EgasArch_Fwb_Function::EgasUserFunctionsWb::*;
+        filter not (hastype SysML::ItemUsage);
     }
 
-    view <'VW-04'> logicalArchitectureView : InterconnectionView {
+    view <'VW-03-2'> FwbDecompositionView : ActionFlowView {
         doc
-        /* Complete Logical Viewpoint hierarchy: LBB -> LWB (LC-01~06, 15 channels,
-         * FV->LV allocations) -> Layer-1 SUD-L2 decomposition.
-         */
+        /* White-Box (FN-01~26) data flows. */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Lbb_Logical::*;
+        expose EgasArch_Fwb_Function::EgasUserFunctionsWb::**;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    // 1) Layer-0 시스템 레벨: Pedal <-> ECU <-> ThrottleValve + 8개 시스템 경계 포트
+    view <'VW-04-1'> logicalSystemView : InterconnectionView {
+        doc
+        /* Layer-0 Logical System Architecture: AccelerationPedal <-> ECU <-> ThrottleValve. */
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Lwb_Logical::logicalEgasWb;
         expose EgasArch_Lwb_Logical::logicalEgasWb::*;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    // 2) Layer-0 ECU 내부: EGAS 3-Level 아키텍처 (LC-01 ~ LC-06 + 15개 내부 채널)
+    view <'VW-04-2'> logicalEcuInternalView : InterconnectionView {
+        doc
+        /* Layer-0 ECU Internal 3-Level Monitoring Architecture (LC-01 ~ LC-06, EGAS Fig 3). */
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Lwb_Logical::logicalEgasWb::ecu;
+        expose EgasArch_Lwb_Logical::logicalEgasWb::ecu::*;
+        filter not (hastype SysML::ItemUsage);
+    }
+
+    // 3) Layer-1 SUD-L2 내부: L2 Monitor 6개 세부 모니터링 유닛 연결
+    view <'VW-04-3'> l2MonitorSudView : InterconnectionView {
+        doc
+        /* Layer-1 SUD-L2 Decomposition: 6 monitoring units realizing SUD-L2-01 ~ SUD-L2-06. */
+        satisfy vp01_spesArchitecture;
+        expose EgasArch_Lwb_L2Monitor::l2MonitorSud;
         expose EgasArch_Lwb_L2Monitor::l2MonitorSud::*;
+        filter not (hastype SysML::ItemUsage);
+        filter not (hastype SysML::AttributeUsage);
     }
 
     view <'VW-05'> hardwareTopologyView : InterconnectionView {
         doc
         /* Physical hardware nodes (MCU, L3 ASIC, PowerStage, Pedal, Throttle) and 10 typed buses. */
         satisfy vp01_spesArchitecture;
+        expose EgasArch_Tv_Hardware::technicalEgasPlatform;
         expose EgasArch_Tv_Hardware::technicalEgasPlatform::*;
+        filter not (hastype SysML::ItemUsage);
+        //  filter not (hastype SysML::AttributeUsage);
     }
 
     // =========================================================================
     // Views Satisfying VP-02: Functional Safety Concept & Fault Ontology
     // =========================================================================
-    view <'VW-06'> safetyRequirementsTraceMatrix : GridView {
+    view <'VW-06'> safetyRequirementsTraceMatrix : MVD::MatrixView {
         doc
-        /* End-to-end derivation matrix: Objectives -> Concerns -> SG-01 -> FSR-01~07 ->
-         * SYSR-01~21 -> SUD-L2-01~06.
-         */
+        /* End-to-end derivation matrix: Concerns -> SG-01 -> FSR-01~07 -> SYSR-01~21 -> SUD-L2-01~06. */
         satisfy vp02_functionalSafetyConcept;
-        expose EgasArch_Obj_Objective::*;
-        expose EgasArch_Needs_Concern::*;
-        expose EgasArch_Safety_Goal::*;
-        expose EgasArch_Shr_Fsr::*;
-        expose EgasArch_Sysr_Requirement::*;
-        expose EgasArch_Sysr_L2Monitor::*;
+
+        view :>> rowView {
+            attribute :>> includeReferenceElements = true;
+            attribute :>> representation = Rep::combinedName;
+            expose EgasArch_Needs_Concern::*;
+            expose EgasArch_Safety_Goal::*;
+            expose EgasArch_Shr_Fsr::*;
+            expose EgasArch_Sysr_Requirement::*;
+            filter @ SysML::RequirementUsage;
+        }
+
+        view :>> columnView {
+            attribute :>> includeReferenceElements = true;
+            attribute :>> representation = Rep::combinedName;
+            attribute :>> verticalColumnNames = true;
+            expose EgasArch_Safety_Goal::*;
+            expose EgasArch_Shr_Fsr::*;
+            expose EgasArch_Sysr_Requirement::*;
+            expose EgasArch_Sysr_L2Monitor::*;
+            filter @ SysML::RequirementUsage;
+        }
+
+        view :>> cellView {
+            expose EgasArch_Safety_Goal::**;
+            expose EgasArch_Shr_Fsr::**;
+            expose EgasArch_Sysr_Requirement::**;
+            expose EgasArch_Sysr_L2Monitor::**;
+            attribute :>> direction = Dir::row2col;
+        }
     }
 
     view <'VW-07'> faultPropagationOntologyView : GeneralView {
@@ -8405,7 +8561,7 @@ package EgasArch_Views {
         expose EgasArch_Tv_Hardware::**;
         expose EgasArch_Tv_Tasks::*;
         expose EgasArch_Tv_Deployment::*;
-        filter @ SafetyMechanism;
+        // filter @ SafetyMechanism;
     }
 
     view <'VW-09'> smDeploymentAllocationView : GeneralView {
