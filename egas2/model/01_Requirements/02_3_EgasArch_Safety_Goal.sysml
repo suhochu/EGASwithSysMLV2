@@ -1,30 +1,15 @@
 package EgasArch_Safety_Goal {
     private import RequirementDerivation::*;
-    private import EgasArch_Common_Metadata::*;
-    private import EgasArch_Common_Enums::*;
+    private import Functional_Safety_Metadata::*;
+    private import EgasArch_Common_Metadata::SourceRef;
+    private import EgasArch_Common_Metadata::ValueStatus;
+    private import EgasArch_Common_Enums::ValueStatusKind;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Ctx_Context::*;
     private import EgasArch_Needs_Concern::*;
     private import ScalarValues::*;
 
-    attribute def SecRating {
-        attribute severity : SeverityClass;
-        attribute exposure : ExposureClass;
-        attribute controllability : ControllabilityClass;
-    }
-
-    item def HazardousEvent {
-        doc
-        /* One HARA row. rating is left out when EGAS excludes the hazardous event from consideration. */
-        attribute safetyGoalId : SafetyGoalId;
-        attribute hazard : String;
-        attribute asil : AsilLevel;
-        attribute rating : SecRating [0..1];
-        attribute exclusionReason : String [0..1];
-    }
-
-    item haraSz01 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-01';
+    #hara item haraSz01 {
         attribute :>> hazard = "Unintended vehicle acceleration";
         attribute :>> asil = AsilLevel::B;
         attribute :>> rating {
@@ -51,8 +36,7 @@ package EgasArch_Safety_Goal {
         }
     }
 
-    item haraSz02 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-02';
+    #hara item haraSz02 {
         attribute :>> hazard = "Missing vehicle acceleration";
         attribute :>> asil = AsilLevel::QM;
         attribute :>> exclusionReason =
@@ -67,8 +51,7 @@ package EgasArch_Safety_Goal {
         }
     }
 
-    item haraSz03 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-03';
+    #hara item haraSz03 {
         attribute :>> hazard = "Unintended vehicle deceleration";
         attribute :>> asil = AsilLevel::QM;
         attribute :>> exclusionReason =
@@ -83,8 +66,7 @@ package EgasArch_Safety_Goal {
         }
     }
 
-    item haraSz04 : HazardousEvent {
-        attribute :>> safetyGoalId = SafetyGoalId::'SZ-04';
+    #hara item haraSz04 {
         attribute :>> hazard = "Missing vehicle deceleration";
         attribute :>> asil = AsilLevel::QM;
         attribute :>> exclusionReason =
@@ -99,24 +81,16 @@ package EgasArch_Safety_Goal {
         }
     }
 
-    requirement def SafetyGoal {
-        subject egasSystem : EgasSystem;
-        attribute ftti : DurationQuantity;
-        attribute asil : AsilLevel;
-        item hazardousEvent : HazardousEvent;
-        ref state safeState : SafeState [1..*];
-    }
-
-    requirement <sg01> UnintendedAccelerationGoal : SafetyGoal {
+    #sg requirement <sg01> UnintendedAccelerationGoal {
         doc
         /* Prevent unintended acceleration of the vehicle (EGAS safety goal SZ-01); ASIL and FTTI come from Catalog_SafetyTargets. */
-        frame concern unintendedAcceleration
-            : EgasArch_Needs_Concern::UnintendedAccelerationConcern;
+        frame concern unintendedAcceleration;
 
-        subject :>> egasSystem : EgasSystem;
-        :>> ftti : DurationQuantity = EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
-        :>> hazardousEvent : HazardousEvent = haraSz01;
-        :>> asil : AsilLevel = hazardousEvent.asil;
+        subject egasSystem :>> egasContext.egas;
+        :>> safetyGoalId = "SZ-01";
+        :>> ftti = EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
+        :>> hazardousEvent = haraSz01;
+        :>> asil = hazardousEvent.asil;
         :>> safeState = (
             egasSystem.behavior.safeState.torqueLimited, egasSystem.behavior.safeState.fuelCutOff,
             egasSystem.behavior.safeState.fullCutOff

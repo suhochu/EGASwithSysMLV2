@@ -1,43 +1,38 @@
 package EgasArch_Shr_Fsr {
     private import RequirementDerivation::*;
+    private import Functional_Safety_Metadata::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import EgasArch_Common_Enums::GoalKind;
+    private import EgasArch_Common_Enums::ValueStatusKind;
+    private import EgasArch_Common_Metadata::GoalData;
+    private import EgasArch_Common_Metadata::SourceRef;
+    private import EgasArch_Common_Metadata::ValueStatus;
     private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
     private import EgasArch_Safety_Goal::*;
-    private import EgasArch_Beh_Behavior::*; // SafeState, TorqueLimited, FuelCutOff, FullCutOff
-    private import EgasArch_Ctx_Context::*; // AccelerationPedal, ThrottleValve, EngineControlUnit, egasSystem
+    private import EgasArch_Beh_Behavior::*;
+    private import EgasArch_Ctx_Context::*;
 
-    // Common FSR Definition
+    // Functional Safety Requirements (ISO 26262-3 Cl.7, #fsr from Functional_Safety_Metadata)
 
-    requirement def <FSR> FunctionalSafetyRequirement {
-        ref requirement safetyGoal : SafetyGoal [1];
-        attribute asil : AsilLevel;
-        attribute asilOrigin : AsilOrigin = AsilOrigin::inherited;
-        attribute ftti : DurationQuantity [0..1];
-        ref state safeState : SafeState [0..*];
-
-        @GoalData {
-            kind = GoalKind::hard;
-        }
-    }
-
-    requirement <'FSR-01'> fsr01_PedalSensorPlausibility : FSR {
+    #fsr requirement <'FSR-01'> fsr01_PedalSensorPlausibility {
         doc
-        /* EGAS SReq-01: The accelerator pedal sensor assembly shall provide redundant, plausibility-checkable signals 
+        /* EGAS SReq-01: The accelerator pedal sensor assembly shall provide redundant, plausibility-checkable signals
          * to enable fault detection of driver demand.
          */
 
-        subject pedal : AccelerationPedal;
+        subject pedal :> egasContext.egas.accelerationPedal;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
 
-        #derivation connection {
+        #derivation connection fsr01FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr01_PedalSensorPlausibility;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e95", "EGAS-e105");
@@ -49,22 +44,25 @@ package EgasArch_Shr_Fsr {
         }
     }
 
-    requirement <'FSR-02'> fsr02_ThrottleSensorPlausibility : FSR {
+    #fsr requirement <'FSR-02'> fsr02_ThrottleSensorPlausibility {
         doc
-        /* EGAS SReq-02: The throttle valve sensor assembly (gasoline air-measured systems) shall provide redundant, 
+        /* EGAS SReq-02: The throttle valve sensor assembly (gasoline air-measured systems) shall provide redundant,
          * plausibility-checkable position signals to enable fault detection.
          */
 
-        subject throttle : ThrottleValve;
+        subject throttle :> egasContext.egas.throttleValve;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
 
-        #derivation connection {
+        #derivation connection fsr02FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr02_ThrottleSensorPlausibility;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e112");
@@ -76,25 +74,28 @@ package EgasArch_Shr_Fsr {
         }
     }
 
-    requirement <'FSR-03'> fsr03_SensorSystemFaultDetection : FSR {
+    #fsr requirement <'FSR-03'> fsr03_SensorSystemFaultDetection {
         doc
-        /* EGAS SReq-03: The engine control unit shall detect faults in torque-affecting sensors 
-         * (accelerator pedal, throttle position, brake, cruise lever, etc.) via plausibility checks and, once confirmed, enter the applicable limp-home 
+        /* EGAS SReq-03: The engine control unit shall detect faults in torque-affecting sensors
+         * (accelerator pedal, throttle position, brake, cruise lever, etc.) via plausibility checks and, once confirmed, enter the applicable limp-home
          * or safe state within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1..*] : SafeState;
         attribute torqueLimit : TorqueQuantity = limpHomeTorqueLimit;
 
-        #derivation connection {
+        #derivation connection fsr03FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr03_SensorSystemFaultDetection;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -115,24 +116,27 @@ package EgasArch_Shr_Fsr {
         }
     }
 
-    requirement <'FSR-04'> fsr04_ExternalTorqueRequestProtection : FSR {
+    #fsr requirement <'FSR-04'> fsr04_ExternalTorqueRequestProtection {
         doc
-        /* EGAS SReq-04: The engine control unit shall protect torque-affecting requests received from external ECUs 
-         * (e.g., cruise control, ESP, AC, transmission) in the ECU network by checking transmission path 
+        /* EGAS SReq-04: The engine control unit shall protect torque-affecting requests received from external ECUs
+         * (e.g., cruise control, ESP, AC, transmission) in the ECU network by checking transmission path
          * and actuality, and inhibit faulty or missing torque-increasing requests within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1] : TorqueLimited;
 
-        #derivation connection {
+        #derivation connection fsr04FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr04_ExternalTorqueRequestProtection;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -147,23 +151,26 @@ package EgasArch_Shr_Fsr {
         }
     }
 
-    requirement <'FSR-05'> fsr05_ActuatorErrorDetection : FSR {
+    #fsr requirement <'FSR-05'> fsr05_ActuatorErrorDetection {
         doc
-        /* EGAS SReq-05: The engine control unit shall detect actuator errors (e.g., throttle-valve regulator/clamping/output-stage faults, 
+        /* EGAS SReq-05: The engine control unit shall detect actuator errors (e.g., throttle-valve regulator/clamping/output-stage faults,
          * fuel quantity faults) via plausibility checks and transition to the safe state (e.g., irreversible ICO and throttle actuator currentless) within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1] : FuelCutOff;
 
-        #derivation connection {
+        #derivation connection fsr05FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr05_ActuatorErrorDetection;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -178,23 +185,26 @@ package EgasArch_Shr_Fsr {
         }
     }
 
-    requirement <'FSR-06'> fsr06_TorqueExcessSafeState : FSR {
+    #fsr requirement <'FSR-06'> fsr06_TorqueExcessSafeState {
         doc
-        /* EGAS SReq-06: The engine control unit shall implement an independent safety concept (central functional monitoring) 
+        /* EGAS SReq-06: The engine control unit shall implement an independent safety concept (central functional monitoring)
          * that detects and confirms impermissible high driving torque or unintended acceleration, monitors programming and power supply, supports independent safe engine stop on ignition off (T15=off), transitions to a safe state within the FTTI of SG-01, and informs the driver when required.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1..*] : SafeState;
 
-        #derivation connection {
+        #derivation connection fsr06FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr06_TorqueExcessSafeState;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (
@@ -210,23 +220,26 @@ package EgasArch_Shr_Fsr {
         }
     }
 
-    requirement <'FSR-07'> fsr07_FunctionControllerMonitoring : FSR {
+    #fsr requirement <'FSR-07'> fsr07_FunctionControllerMonitoring {
         doc
-        /* EGAS SReq-07: The engine control unit shall independently monitor the function controller (Level 3 controller monitoring) 
+        /* EGAS SReq-07: The engine control unit shall independently monitor the function controller (Level 3 controller monitoring)
          * and trigger reset or irreversible power-output-stage shut-off independently of the function controller within the FTTI of SG-01.
          */
 
-        subject ecu : EngineControlUnit;
+        subject ecu :> egasContext.egas.ecu;
         :>> safetyGoal = sg01;
         :>> asil = safetyGoal.asil;
         :>> ftti = safetyGoal.ftti;
         ref state :>> safeState [1] : FullCutOff;
 
-        #derivation connection {
+        #derivation connection fsr07FromSg01 {
             end #original requirement ::> sg01;
             end #derive requirement ::> fsr07_FunctionControllerMonitoring;
         }
 
+        @GoalData {
+            kind = GoalKind::hard;
+        }
         @SourceRef {
             document = "EGAS v6.0";
             itemId = (

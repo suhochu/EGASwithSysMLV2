@@ -129,12 +129,6 @@ package EgasArch_Common_Enums {
         enum controllerIntegrityFault;
     }
 
-    enum def SafetyGoalId {
-        'SZ-01';
-        'SZ-02';
-        'SZ-03';
-        'SZ-04';
-    }
 
     enum def InterventionKind {
         enum absolute;

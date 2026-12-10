@@ -4,17 +4,22 @@ package EgasArch_Shr_Requirement {
     private import EgasArch_Common_Enums::*;
     private import EgasArch_Needs_Concern::*;
     private import EgasArch_Ctx_Context::*;
+    private import Metaobjects::SemanticMetadata;
 
     // Nominal & Process Stakeholder Requirements (Functional Safety Requirements are separated in EgasArch_Shr_Fsr)
+    abstract requirement def StakeholderRequirement;
+    abstract requirement stakeholdersRequirement : StakeholderRequirement;
+    metadata def <shr> stakeholderRequirementMetadata :> SemanticMetadata {
+        :> annotatedElement : SysML::RequirementUsage;
+        :>> baseType = stakeholdersRequirement meta SysML::RequirementUsage;
+    }
 
-    requirement def StakeholderRequirement;
-
-    requirement <'Shr-01'> SteadyStatePrecisionRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-01'> SteadyStatePrecisionRequirement {
         doc
         /* The delivered torque shall track the requested torque in steady state with a small error 
          * and a small overshoot (legacy SHR-02, SHR-02-1).
          */
-        subject egas : EgasSystem;
+        subject egasSystem :>> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::soft;
@@ -29,7 +34,7 @@ package EgasArch_Shr_Requirement {
         }
     }
 
-    requirement <'Shr-02'> TorqueInterventionRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-02'> TorqueInterventionRequirement {
         doc
         /* When another ECU requests a nominal torque reduction (e.g., chassis stability control),
          * the system shall reduce air, fuel, and ignition commands within the intervention response budget 
@@ -37,7 +42,7 @@ package EgasArch_Shr_Requirement {
          * Safety protection of external torque-increasing requests is covered by FSR-04.
          */
 
-        subject egas : EgasSystem;
+        subject egasSystem :>> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -53,13 +58,13 @@ package EgasArch_Shr_Requirement {
         }
     }
 
-    requirement <'Shr-03'> PedalResponseRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-03'> PedalResponseRequirement {
         doc
         /* After a pedal input the system shall output the air and the fuel commands within the pedal response budget; 
          * safety reactions defined in EgasArch_Shr_Fsr take priority (legacy SHR-08).
          */
 
-        subject egas : EgasSystem;
+        subject egasSystem :>> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::soft;
@@ -74,12 +79,12 @@ package EgasArch_Shr_Requirement {
         }
     }
 
-    requirement <'Shr-04'> FunctionalSafetyComplianceRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-04'> FunctionalSafetyComplianceRequirement {
         doc
         /* The development of the system shall follow ISO 26262 for the ASIL of the safety goal (legacy SHR-P01). */
-        subject egas : EgasSystem;
+        subject egasSystem :>> egasContext.egas;
 
-        frame concern functionalSafety : FunctionalSafetyConcern;
+        frame concern functionalSafety;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -95,14 +100,14 @@ package EgasArch_Shr_Requirement {
         }
     }
 
-    requirement <'Shr-05'> BrakeOverrideRequirement : StakeholderRequirement {
+    #shr requirement <'Shr-05'> BrakeOverrideRequirement {
         doc
         /* While the vehicle is moving and the driver requests propulsion by accelerator pedal
          * (or cruise control) while operating the service brake with minimum pedal force,
          * the system shall give brake priority over propulsion demand and reduce propulsion power
          * to a controllable maximum limit, independent of input order (EGAS 10.1.2.4).
          */
-        subject egas : EgasSystem;
+        subject egasSystem :>> egasContext.egas;
 
         @GoalData {
             kind = GoalKind::hard;

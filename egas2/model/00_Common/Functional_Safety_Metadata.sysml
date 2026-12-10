@@ -140,14 +140,6 @@ library package Functional_Safety_Metadata {
             enum physical;
             enum deployment;
         }
-
-        abstract state def SafeState {
-            doc
-            /* ISO 26262-1 abstract Safe State base definition.
-             * Domain models specialize this state (e.g., `state def TorqueLimited :> SafeState;`)
-             * so SafetyGoals, FSRs, TSRs, and SafetyMechanisms remain strongly typed.
-             */
-        }
     } // package Types
 
     // =========================================================================
@@ -158,7 +150,6 @@ library package Functional_Safety_Metadata {
         private import Metaobjects::SemanticMetadata;
         private import ScalarValues::*;
         private import ISQ::DurationValue;
-        private import Types::*;
 
         attribute def SecRating {
             doc
@@ -173,6 +164,7 @@ library package Functional_Safety_Metadata {
             /* One ISO 26262-3 HARA entry. `rating` may be omitted when the event is
              * excluded from safety-goal derivation with an explicit `exclusionReason`.
              */
+
             attribute hazard : String [1];
             attribute asil : AsilLevel [1];
             attribute rating : SecRating [0..1];
@@ -182,6 +174,7 @@ library package Functional_Safety_Metadata {
         requirement def SafetyGoal {
             doc
             /* Top-level ISO 26262-3 Safety Goal derived from a HazardousEvent. */
+            attribute safetyGoalId : String [1];
             attribute ftti : DurationValue;
             attribute asil : AsilLevel;
             item hazardousEvent : HazardousEvent [1];
@@ -189,17 +182,31 @@ library package Functional_Safety_Metadata {
         }
 
         // Abstract usages & SemanticMetadata stereotypes (#hara, #sg)
-        abstract item hazardousEvent : HazardousEvent;
-        abstract requirement safetyGoal : SafetyGoal;
+        abstract item hazardousEvent : HazardousEvent [*];
+        abstract requirement safetyGoal : SafetyGoal [*];
+        abstract state def SafeState {
+            doc
+            /* ISO 26262-1 abstract Safe State base definition.
+             * Domain models specialize this state (e.g., `state def TorqueLimited :> SafeState;`)
+             * so SafetyGoals, FSRs, TSRs, and SafetyMechanisms remain strongly typed.
+             */
+        }
+
+        abstract state safeStateUsage : SafeState [*];
+
+        metadata def <safeState> SafeStateMetadata :> SemanticMetadata {
+            :> annotatedElement : SysML::ItemUsage;
+            :>> baseType = safeStateUsage meta SysML::StateUsage;
+        }
 
         metadata def <hara> HazardousEventMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::ItemUsage;
-            :> baseType = hazardousEvent meta SysML::ItemUsage;
+            :>> baseType = hazardousEvent meta SysML::Usage;
         }
 
         metadata def <sg> SafetyGoalMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::RequirementUsage;
-            :> baseType = safetyGoal meta SysML::RequirementUsage;
+            :>> baseType = safetyGoal meta SysML::Usage;
         }
     } // package HARA
 
@@ -242,17 +249,17 @@ library package Functional_Safety_Metadata {
         }
 
         // Abstract usages & SemanticMetadata stereotypes (#fsr, #tsr)
-        abstract requirement functionalSafetyRequirement : FunctionalSafetyRequirement;
-        abstract requirement technicalSafetyRequirement : TechnicalSafetyRequirement;
+        abstract requirement functionalSafetyRequirement : FunctionalSafetyRequirement [*];
+        abstract requirement technicalSafetyRequirement : TechnicalSafetyRequirement [*];
 
         metadata def <fsr> FunctionalSafetyRequirementMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::RequirementUsage;
-            :> baseType = functionalSafetyRequirement meta SysML::RequirementUsage;
+            :>> baseType = functionalSafetyRequirement meta SysML::RequirementUsage;
         }
 
         metadata def <tsr> TechnicalSafetyRequirementMetadata :> SemanticMetadata {
             :> annotatedElement : SysML::RequirementUsage;
-            :> baseType = technicalSafetyRequirement meta SysML::RequirementUsage;
+            :>> baseType = technicalSafetyRequirement meta SysML::RequirementUsage;
         }
     } // package SafetyRequirements
 
@@ -332,6 +339,7 @@ library package Functional_Safety_Metadata {
     package TimingAndTemplates {
         private import ScalarValues::*;
         private import ISQ::DurationValue;
+        private import Metaobjects::SemanticMetadata;
         private import Types::*;
 
         constraint def FdtiConstraint {
@@ -365,7 +373,7 @@ library package Functional_Safety_Metadata {
             measuredFdti + measuredFrti <= maxFtti
         }
 
-        use case def SafetyUseCase {
+        abstract use case def SafetyUseCaseDef {
             doc
             /* Domain-independent template for black-box safety-critical operational
              * use cases governed by ISO 26262 ASIL and FTTI/FDTI/FRTI timing budgets.
@@ -374,6 +382,12 @@ library package Functional_Safety_Metadata {
             attribute ftti : DurationValue;
             attribute fdtiBudget : DurationValue [0..1];
             attribute frtiBudget : DurationValue [0..1];
+        }
+
+        abstract use case safetyUseCaseUsage : SafetyUseCaseDef;
+        metadata def <safeUC> SafetyUseCaseMetadata :> SemanticMetadata {
+            :> annotatedElement : SysML::UseCaseUsage;
+            :>> baseType = safetyUseCaseUsage meta SysML::UseCaseUsage;
         }
 
         requirement def FttiSafetyReactionRequirementTemplate {
