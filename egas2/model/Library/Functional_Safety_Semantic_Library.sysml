@@ -444,9 +444,6 @@ library package FunctionalSafetySemanticLibrary {
         private import Connections::Connection;
         private import Types::*;
         private import FaultOntology::SafetyFault;
-        private import TimingAndTemplates::FdtiConstraint;
-        private import TimingAndTemplates::FrtiConstraint;
-        private import TimingAndTemplates::FttiConstraint;
 
         metadata def SafetyMechanism {
             doc
@@ -493,9 +490,11 @@ library package FunctionalSafetySemanticLibrary {
             /* Unified physical Safety Mechanism deployment & fault-handling execution flow
              * (Fault -> Detection -> Reaction -> SafeState).
              * Combines physical element references (tasks, HW, ports, channels) with
-             * an executable ActionFlowView succession and formal FDTI/FRTI/FTTI
-             * timing assertions (consolidates former PhysicalSafetyMechanismDeployment
-             * and SafetyMechanismScenario into one white-box action def).
+             * an executable ActionFlowView succession producing measurable `actualFdti`,
+             * `actualFrti`, and `actualFtti` outputs for external Requirement or
+             * VerificationCase evaluation (consolidates former
+             * PhysicalSafetyMechanismDeployment and SafetyMechanismScenario into one
+             * white-box action def without asserting timing pass as an axiom).
              */
 
             // 1. Traceability & Physical Deployment References
@@ -552,23 +551,6 @@ library package FunctionalSafetySemanticLibrary {
             flow injectFault.faultActive to detectAndConfirmFault.faultActive;
             flow detectAndConfirmFault.confirmed to executeFaultReaction.confirmed;
             flow executeFaultReaction.reactionTriggered to transitionToSafeState.reactionTriggered;
-
-            // 4. Formal ISO 26262 Timing Assertions (FDTI, FRTI, FTTI)
-            assert constraint fdtiWithinBudget : FdtiConstraint {
-                in :>> measuredFdti = actualFdti;
-                in :>> maxFdti = fdtiBudget;
-            }
-
-            assert constraint frtiWithinBudget : FrtiConstraint {
-                in :>> measuredFrti = actualFrti;
-                in :>> maxFrti = frtiBudget;
-            }
-
-            assert constraint fttiWithinLimit : FttiConstraint {
-                in :>> measuredFdti = actualFdti;
-                in :>> measuredFrti = actualFrti;
-                in :>> maxFtti = fttiLimit;
-            }
         }
 
         occurrence def <CCF> CommonCauseFailure {

@@ -192,12 +192,12 @@ package EgasArch_Lwb_L2Monitor {
     // =========================================================================
     // Layer-1 Requirement Satisfaction (Subject-Type-Safe) & Unit Traceability
     // =========================================================================
-    satisfy sudTorqueComparison by logicalEgasWb.ecu;
-    satisfy sudExcessConfirmation by logicalEgasWb.ecu;
-    satisfy sudSafeStateEnforcement by logicalEgasWb.ecu;
-    satisfy sudThrottleSensorFaultDetection by logicalEgasWb.ecu;
-    satisfy sudExternalTorqueRequestProtection by logicalEgasWb.ecu;
-    satisfy sudActuatorErrorDetection by logicalEgasWb.ecu;
+    satisfy sudTorqueComparison by l2MonitorSud;
+    satisfy sudExcessConfirmation by l2MonitorSud;
+    satisfy sudSafeStateEnforcement by l2MonitorSud;
+    satisfy sudThrottleSensorFaultDetection by l2MonitorSud;
+    satisfy sudExternalTorqueRequestProtection by l2MonitorSud;
+    satisfy sudActuatorErrorDetection by l2MonitorSud;
 
     #refinement dependency sudTorqueUnitsRefineSud01
         from

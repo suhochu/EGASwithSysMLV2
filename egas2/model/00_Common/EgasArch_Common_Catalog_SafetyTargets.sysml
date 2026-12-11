@@ -45,7 +45,9 @@ package EgasArch_Common_Catalog_SafetyTargets {
         @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
     }
 
-    attribute l3Fdti : DurationQuantity = 240 [milli * s] {
+    attribute l3Fdti : DurationQuantity = l3WrongAnswerThreshold * qnaCycleMax {
+        doc
+        /* Derived L3 FDTI budget: wrong-answer threshold multiplied by max Q&A cycle (3 * 80 ms = 240 ms). */
         @SourceRef { document = "ISO 26262-1:2018"; itemId = "FTTI, FDTI and FRTI definitions"; }
     }
 
@@ -81,31 +83,26 @@ package EgasArch_Common_Catalog_SafetyTargets {
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
     }
 
-    assert constraint sudConfirmationWithinP1Fdti {
+    // Non-asserted timing budget allocation constraints (verified in VER-ARCH-01)
+    constraint sudConfirmationWithinP1Fdti {
         doc
         /* SUD excess confirmation time stays within P1 FDTI. */
         sudConfirmationTime <= p1Fdti
     }
 
-    assert constraint l3FdtiDerivation {
-        doc
-        /* L3 FDTI equals wrong-answer threshold multiplied by max Q&A cycle. */
-        l3Fdti == l3WrongAnswerThreshold * qnaCycleMax
-    }
-
-    assert constraint p1TimingBudget {
+    constraint p1TimingBudget {
         doc
         /* SG-01 path P1: FDTI plus FRTI stay within the FTTI. */
         p1Fdti + p1Frti <= sg01Ftti
     }
 
-    assert constraint p3TimingBudget {
+    constraint p3TimingBudget {
         doc
         /* SG-01 path P3: L3 FDTI plus L3 FRTI stay within the FTTI. */
         l3Fdti + l3Frti <= sg01Ftti
     }
 
-    assert constraint smDebounceWithinP1Fdti {
+    constraint smDebounceWithinP1Fdti {
         doc
         /* SM-01, SM-03, and SM-04 pilot confirmation/timeout bounds stay within P1 FDTI. */
         pvsConfirmationTime <= p1Fdti and

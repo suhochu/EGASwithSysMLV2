@@ -243,9 +243,9 @@ package EgasArch_Views {
     // =========================================================================
     view <'VW-12'> reasonerFormalAuditMatrix : GridView {
         doc
-        /* Static formal reasoning scope: 9 timing/schedulability assertions, all 4 CCF
-         * + 2 FFI occurrences, hardware/MPU independence assertions, #MitigatesFault
-         * coverage, and static analysis cases VER-ARCH-01 / VER-ARCH-02.
+        /* Static formal reasoning scope: catalog timing budget constraints, all 4 CCF
+         * + 2 FFI requirements, #MitigatesFault coverage, and static analysis cases
+         * VER-ARCH-01 (timing/schedulability) & VER-ARCH-02 (CCF/FFI independence).
          */
         satisfy vp05_ontologyReasoning;
         expose EgasArch_Common_Faults::*;
@@ -257,7 +257,6 @@ package EgasArch_Views {
         expose EgasArch_Lwb_Logical::ccfSharedEcu;
         expose EgasArch_Lwb_Logical::indepL2FromL1;
         expose EgasArch_Lwb_Logical::indepL3FromL1L2;
-        expose EgasArch_Tv_Hardware::l3HardwareDomainIndependence;
         expose EgasArch_Tv_Tasks::*;
         expose EgasArch_Tv_Deployment::*;
         expose EgasArch_Ver_Verification::timingAndSchedulabilityAnalysis;

@@ -61,7 +61,7 @@ package EgasArch_Safety_Goal {
     #sg requirement <sg01> UnintendedAccelerationGoal {
         doc
         /* Prevent unintended acceleration of the vehicle (EGAS safety goal SZ-01); ASIL and FTTI come from Catalog_SafetyTargets. */
-        frame concern unintendedAcceleration;
+        frame unintendedAccelerationConcern;
 
         subject egasSystem :> egasContext.egas;
         :>> safetyGoalId = "SZ-01";

@@ -47,12 +47,6 @@ package EgasArch_Scn_Scenario {
         out attribute actualFrti : DurationQuantity =
             TimeOf(safeStateReached) - TimeOf(faultConfirmed);
 
-        assert constraint inv_systemOperational : Invariant {
-            doc
-            /* EGAS power supply and safety reaction paths remain operational. */
-            isInState(egasSystem.behavior)
-        }
-
         // 1. Boundary Messages (EGAS Output Ports -> External Actuator & HMI Input Ports)
         message safeAirOutput of IntakeAirFlow
             from egasSystem.airIntake.airFlow to engine.airInput.airFlow;
@@ -83,6 +77,11 @@ package EgasArch_Scn_Scenario {
         objective reachSafeStateObjective {
             doc
             /* Complete transition to the applicable safe state and warn the driver within FRTI. */
+            assume constraint inv_systemOperational : Invariant {
+                doc
+                /* EGAS power supply and safety reaction paths remain operational. */
+                isInState(egasSystem.behavior)
+            }
             require constraint post_safeStateReached : Postcondition {
                 (ucCutOffRequired implies
                     (isInState(egasSystem.behavior.safeState.fuelCutOff) or
@@ -291,12 +290,6 @@ package EgasArch_Scn_Scenario {
         attribute actualFdti : DurationQuantity =
             TimeOf(egasSystem.externalRequestFault) - TimeOf(externalRequestInput.endShot);
 
-        assert constraint inv_systemOperational : Invariant {
-            doc
-            /* The EGAS system remains operational throughout fault detection and transition. */
-            isInState(egasSystem.behavior)
-        }
-
         // 1. Boundary Message (Port-to-Port Item Transfer with Named Payload for Fault Condition)
         message externalRequestInput of faultyRequest : TorqueInterventionRequest
             from externalEcu.requestOutput.torqueRequest
@@ -322,6 +315,11 @@ package EgasArch_Scn_Scenario {
              * (transmission path / actuality check) within FDTI, inhibit the request,
              * and transition to safeState.torqueLimited via UC_Common within FTTI (FSR-04).
              */
+            assume constraint inv_systemOperational : Invariant {
+                doc
+                /* The EGAS system remains operational throughout fault detection and transition. */
+                isInState(egasSystem.behavior)
+            }
             assume constraint pre_normalDriving : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }
@@ -377,12 +375,6 @@ package EgasArch_Scn_Scenario {
 
         attribute actualFdti : DurationQuantity = TimeOf(confirmedFault) - TimeOf(faultOnset);
 
-        assert constraint inv_systemOperational : Invariant {
-            doc
-            /* The EGAS system remains operational with independent monitoring active. */
-            isInState(egasSystem.behavior)
-        }
-
         // 1. Boundary Messages (Port-to-Port Item Transfers)
         message pedalInput of DriverPedalActuation
             from driver.P_pedalActuation.actuation to egasSystem.driverPedalInput.actuation;
@@ -420,6 +412,11 @@ package EgasArch_Scn_Scenario {
              * faults by confirming the fault within FDTI and delegating the safe-state
              * transition to UC_Common (FRTI), so that FDTI + FRTI <= FTTI (FSR-01~03, 05~07).
              */
+            assume constraint inv_systemOperational : Invariant {
+                doc
+                /* The EGAS system remains operational with independent monitoring active. */
+                isInState(egasSystem.behavior)
+            }
             assume constraint pre_monitoringActive : Precondition {
                 isInState(egasSystem.behavior.normalDriving)
             }

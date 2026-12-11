@@ -356,16 +356,4 @@ package EgasArch_Tv_Hardware {
         connection fuelInjectorDrive : PowerDriveChannel
             connect powerStage.fuelInjectorOut to fuelInjectorOut;
     }
-
-    // =========================================================================
-    // Ontology-Ready Hardware Independence Assertions (Reasoner Verification)
-    // =========================================================================
-    assert constraint l3HardwareDomainIndependence {
-        doc
-        /* l3Asic (L3_MM) must have distinct power and clock domains from mcu
-         * to mitigate ccfSharedEcu (EGAS-e339, e343).
-         */
-        technicalEgasPlatform.l3Asic.powerDomain != technicalEgasPlatform.mcu.powerDomain and
-        technicalEgasPlatform.l3Asic.clockDomain != technicalEgasPlatform.mcu.clockDomain
-    }
 } // package EgasArch_Tv_Hardware

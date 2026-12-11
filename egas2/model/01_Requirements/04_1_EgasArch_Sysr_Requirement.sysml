@@ -348,7 +348,7 @@ package EgasArch_Sysr_Requirement {
          * {driverDemandOverridden} so that safety reactions and brake override take
          * priority over nominal driver torque demand.
          */
-        subject egas :> egasContext.egas;
+        subject ecu :> egasContext.egas.ecu;
         attribute safetyOrBrakeActive : Boolean;
         attribute driverDemandOverridden : Boolean;
 
@@ -403,7 +403,7 @@ package EgasArch_Sysr_Requirement {
          * override, the system shall ensure {returnedToDriverDemand} to resume
          * normalDriving.driverDemand.
          */
-        subject egas :> egasContext.egas;
+        subject ecu :> egasContext.egas.ecu;
         attribute interventionReleased : Boolean;
         attribute returnedToDriverDemand : Boolean;
 

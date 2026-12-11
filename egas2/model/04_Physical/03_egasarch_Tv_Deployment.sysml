@@ -236,42 +236,15 @@ package EgasArch_Tv_Deployment {
     }
 
     // =========================================================================
-    // 5. Formal CCF / FFI Physical Verification Assertions & Traceability (Reasoner)
+    // 5. FFI Requirement Satisfaction & CCF Mitigation Traceability
+    //    (Formal independence checks are executed in VER-ARCH-02 rather than asserted as axioms.)
     // =========================================================================
-    assert constraint l3PhysicalDeploymentIndependence {
-        doc
-        /* Proves L3 monitoring task runs on a physically separate computing node from
-         * L1 control and L2 monitoring tasks (mitigates ccfSharedEcu & satisfies
-         * indepL3FromL1L2 hardware independence).
-         */
-        l3QnaTask.scheduler.hostNode != l1ControlTask.scheduler.hostNode and
-        l3QnaTask.scheduler.hostNode != l2MonitorTask.scheduler.hostNode
-    }
+    satisfy indepL2FromL1 by technicalEgasPlatform.mcu;
+    satisfy indepL3FromL1L2 by technicalEgasPlatform;
 
-    assert constraint l1L2SharedMpuProtection {
-        doc
-        /* Because L1 and L2 tasks share mcu, hardware MPU spatial partitioning must
-         * be enabled to support indepL2FromL1 FFI.
-         */
-        l1ControlTask.scheduler.hostNode == l2MonitorTask.scheduler.hostNode implies
-        technicalEgasPlatform.mcu.hasMpuProtection
-    }
-
-    assert constraint independentHardwareShutOffEnforced {
-        doc
-        /* powerStage enforces independent L2 ICO and L3 hardwired shut-off paths
-         * unconditionally.
-         */
-        technicalEgasPlatform.powerStage.hasIndependentHardwareShutOff
-    }
-
-    #refinement dependency hwDomainSeparationMitigatesCcfAndL3Ffi
-        from l3HardwareDomainIndependence, l3PhysicalDeploymentIndependence
-        to ccfSharedEcu, indepL3FromL1L2;
-
-    #refinement dependency mpuPartitioningSupportsL2Ffi
-        from l1L2SharedMpuProtection
-        to indepL2FromL1;
+    #refinement dependency l3PhysicalSeparationMitigatesCcf
+        from technicalEgasPlatform::l3Asic, l3QnaTask
+        to ccfSharedEcu;
 
     // =========================================================================
     // First-Class Fault Mitigation Traceability (PSM-01 ~ PSM-05 -> FLT-01 ~ FLT-06)

@@ -25,6 +25,8 @@ package EgasArch_Ver_Verification {
     private import EgasArch_Shr_Fsr::*;
     private import EgasArch_Sysr_Requirement::*;
     private import EgasArch_Sysr_L2Monitor::*;
+    private import EgasArch_Lwb_Logical::indepL2FromL1;
+    private import EgasArch_Lwb_Logical::indepL3FromL1L2;
     private import EgasArch_Tv_Hardware::*;
     private import EgasArch_Tv_Tasks::*;
     private import EgasArch_Tv_Deployment::*;
@@ -77,7 +79,7 @@ package EgasArch_Ver_Verification {
          * confirmation, safe-state enforcement (TorqueLimited), optical warning, and
          * p1Fdti / p1Frti / sg01Ftti budgets via SCN-SM02.
          */
-        subject egasSystem :> egasContext.egas;
+        subject ecu :> egasContext.egas.ecu;
         objective {
             verify fsr06_TorqueExcessSafeState;
             verify sysrTorqueComparison;
@@ -163,7 +165,7 @@ package EgasArch_Ver_Verification {
          * transmission-path check, request inhibition, brake/cruise sensor fault guard,
          * TorqueLimited entry, and p1Fdti / p1Frti / sg01Ftti budgets via SCN-SM04.
          */
-        subject egasSystem :> egasContext.egas;
+        subject ecu :> egasContext.egas.ecu;
         objective {
             verify fsr03_SensorSystemFaultDetection;
             verify fsr04_ExternalTorqueRequestProtection;
@@ -203,7 +205,7 @@ package EgasArch_Ver_Verification {
          * independent detection, MCU-bypassing hardwired FullCutOff shut-off, and
          * l3Fdti / l3Frti / sg01Ftti budgets via SCN-SM05.
          */
-        subject egasSystem :> egasContext.egas;
+        subject ecu :> egasContext.egas.ecu;
         objective {
             verify fsr07_FunctionControllerMonitoring;
             verify sysrControllerMonitoring;
@@ -252,6 +254,13 @@ package EgasArch_Ver_Verification {
             @VerificationMethod {
                 kind = VerificationMethodKind::analyze;
             }
+            out catalogTimingBudgetsConsistent : Boolean =
+                p1Fdti + p1Frti <= sg01Ftti and
+                l3Fdti + l3Frti <= sg01Ftti and
+                sudConfirmationTime <= p1Fdti and
+                pvsConfirmationTime <= p1Fdti and
+                tpsConfirmationTime <= p1Fdti and
+                extRequestTimeout <= p1Fdti;
             out mcuSchedulable : Boolean =
                 l1ControlTask.wcet + l2MonitorTask.wcet + l2ReactionOutputTask.wcet <=
                 l1ControlTask.deadline;
@@ -274,6 +283,7 @@ package EgasArch_Ver_Verification {
         }
 
         return verdict : VerdictKind = PassIf(
+            evaluateTimingInvariants.catalogTimingBudgetsConsistent and
             evaluateTimingInvariants.mcuSchedulable and
             evaluateTimingInvariants.l3CycleCompliant and
             evaluateTimingInvariants.allSmFdtiWithinBudget and
@@ -295,6 +305,10 @@ package EgasArch_Ver_Verification {
          * FLT-01 ~ FLT-06 via PSM-01 ~ PSM-05.
          */
         subject platform :> technicalEgasPlatform;
+        objective {
+            verify indepL2FromL1;
+            verify indepL3FromL1L2;
+        }
 
         ref coveredFaults : SafetyFault [1..*] = (
             faultPvsDeviation, faultTorqueExcess, faultTpsPlausibility, faultThrottleActuatorStuck,

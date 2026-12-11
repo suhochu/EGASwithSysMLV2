@@ -450,12 +450,12 @@ package EgasArch_Lwb_Logical {
     satisfy sysrIgnitionOffSafeEngineStop by logicalEgasWb.ecu;
     satisfy sysrPowerAndProgrammingMonitoring by logicalEgasWb.ecu;
     satisfy sysrSafeStateEscalation by logicalEgasWb.ecu;
+    satisfy sysrArbitrationPriority by logicalEgasWb.ecu;
+    satisfy sysrInterventionRelease by logicalEgasWb.ecu;
 
     // Subject = egasContext.egas
     satisfy sysrBrakeOverrideTorque by logicalEgasWb;
-    satisfy sysrArbitrationPriority by logicalEgasWb;
     satisfy sysrInterventionReduction by logicalEgasWb;
-    satisfy sysrInterventionRelease by logicalEgasWb;
     satisfy sysrPedalOutputResponse by logicalEgasWb;
     satisfy sysrSteadyStateTracking by logicalEgasWb;
 

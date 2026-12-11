@@ -64,7 +64,7 @@ package EgasArch_Shr_Requirement {
         /* The development of the system shall follow ISO 26262 for the ASIL of the safety goal (legacy SHR-P01). */
         subject egasSystem :> egasContext.egas;
 
-        frame concern functionalSafety;
+        frame functionalSafetyConcern;
 
         @GoalData {
             kind = GoalKind::hard;

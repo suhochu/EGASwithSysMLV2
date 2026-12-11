@@ -6,7 +6,7 @@ package EgasArch_Sysr_L2Monitor {
     private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import SPES2020SemanticLibrary::EngineeringMatrix::AbstractionLayer;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
-    private import EgasArch_Ctx_Context::egasContext;
+    private import EgasArch_Lwb_Logical::logicalEgasWb;
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
     private import EgasArch_Shr_Fsr::*;
@@ -23,7 +23,7 @@ package EgasArch_Sysr_L2Monitor {
         /* Whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
          * position, the L2 monitor shall set {excessJudged} to true.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
         :>> asil = AsilLevel::B;
         attribute estimatedActualTorque : TorqueQuantity;
@@ -56,7 +56,7 @@ package EgasArch_Sysr_L2Monitor {
          * sudConfirmationTime, part of p1Fdti), and {safeStateRequested} shall only be
          * issued when {excessConfirmed} is true.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
         :>> asil = AsilLevel::B;
         attribute excessJudged : Boolean;
@@ -92,7 +92,7 @@ package EgasArch_Sysr_L2Monitor {
          * {measuredFdti} + {measuredFrti} <= {ftti}, while ensuring
          * {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
         :>> asil = AsilLevel::B;
         attribute :>> ftti = sg01Ftti;
@@ -122,7 +122,7 @@ package EgasArch_Sysr_L2Monitor {
          * {tpsChannelsPlausibilityChecked}, achieve {faultDetected}, and reach
          * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = (
             fsr02_ThrottleSensorPlausibility, fsr03_SensorSystemFaultDetection
         );
@@ -154,7 +154,7 @@ package EgasArch_Sysr_L2Monitor {
          * {faultyRequestInhibited}, achieve {faultDetected}, and reach {safeStateEntered}
          * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr04_ExternalTorqueRequestProtection;
         :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
@@ -189,7 +189,7 @@ package EgasArch_Sysr_L2Monitor {
          * and {throttleCurrentless}, and reach {safeStateEntered} into {safeState} within
          * {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr05_ActuatorErrorDetection;
         :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : FuelCutOff;
