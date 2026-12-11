@@ -14,9 +14,9 @@ package EgasArch_Ver_Verification {
     private import VerificationCases::*;
     private import ScalarValues::*;
     private import SI::*;
+    private import FunctionalSafetySemanticLibrary::FaultOntology::SafetyFault;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
     private import EgasArch_Common_Faults::*;
     private import EgasArch_Common_Catalog_EgasStandard::qnaCycleMax;
     private import EgasArch_Common_Catalog_RequirementTargets::*;
@@ -39,7 +39,7 @@ package EgasArch_Ver_Verification {
          * Injects FLT-01 (PVS1/PVS2 deviation) and verifies detection, limp-home torque
          * limitation (TorqueLimited), and FDTI/FTTI compliance via SCN-SM01.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify fsr01_PedalSensorPlausibility;
             verify sysrPedalRedundantSignals;
@@ -68,10 +68,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e75", "EGAS-e95", "EGAS-e105", "EGAS-e168");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Maps 1:1 to Simulink Test Fault Injection Sequence 1 (SM-01).";
-        }
     }
 
     verification <'VER-SM02'> sm02TorqueExcessVerification {
@@ -81,7 +77,7 @@ package EgasArch_Ver_Verification {
          * confirmation, safe-state enforcement (TorqueLimited), optical warning, and
          * p1Fdti / p1Frti / sg01Ftti budgets via SCN-SM02.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify fsr06_TorqueExcessSafeState;
             verify sysrTorqueComparison;
@@ -114,10 +110,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e52", "EGAS-e110", "EGAS-e127", "EGAS-e439", "EGAS-e440", "EGAS-e441");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Maps 1:1 to Simulink Test Fault Injection Sequence 2 (SM-02).";
-        }
     }
 
     verification <'VER-SM03'> sm03ThrottleActuatorVerification {
@@ -127,7 +119,7 @@ package EgasArch_Ver_Verification {
          * L2 detection, irreversible ICO escalation (FuelCutOff), currentless throttle,
          * and p1Fdti / p1Frti / sg01Ftti budgets via SCN-SM03.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify fsr02_ThrottleSensorPlausibility;
             verify fsr05_ActuatorErrorDetection;
@@ -162,10 +154,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e96", "EGAS-e106", "EGAS-e109", "EGAS-e165", "EGAS-e488", "EGAS-e489");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Maps 1:1 to Simulink Test Fault Injection Sequence 3 (SM-03).";
-        }
     }
 
     verification <'VER-SM04'> sm04ExternalRequestVerification {
@@ -175,7 +163,7 @@ package EgasArch_Ver_Verification {
          * transmission-path check, request inhibition, brake/cruise sensor fault guard,
          * TorqueLimited entry, and p1Fdti / p1Frti / sg01Ftti budgets via SCN-SM04.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify fsr03_SensorSystemFaultDetection;
             verify fsr04_ExternalTorqueRequestProtection;
@@ -206,10 +194,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e51", "EGAS-e107", "EGAS-e108", "EGAS-e148", "EGAS-e494", "EGAS-e508");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Maps 1:1 to Simulink Test Fault Injection Sequence 4 (SM-04).";
-        }
     }
 
     verification <'VER-SM05'> sm05L3ShutOffVerification {
@@ -219,7 +203,7 @@ package EgasArch_Ver_Verification {
          * independent detection, MCU-bypassing hardwired FullCutOff shut-off, and
          * l3Fdti / l3Frti / sg01Ftti budgets via SCN-SM05.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify fsr07_FunctionControllerMonitoring;
             verify sysrControllerMonitoring;
@@ -250,10 +234,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e340", "EGAS-e369", "EGAS-e497");
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Maps 1:1 to Simulink Test Fault Injection Sequence 5 (SM-05).";
-        }
     }
 
     // =========================================================================
@@ -266,7 +246,7 @@ package EgasArch_Ver_Verification {
          * cycle compliance (<= 80 ms), and worst-case analytical FDTI/FRTI budgets
          * across all 5 safety mechanisms before running dynamic simulation.
          */
-        subject platform : TechnicalEgasPlatform;
+        subject platform :> technicalEgasPlatform;
 
         action evaluateTimingInvariants {
             @VerificationMethod {
@@ -304,10 +284,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e87", "EGAS-e340", "EGAS-e369");
         }
-        @ValueStatus {
-            status = ValueStatusKind::reviewed;
-            rationale = "Formal static timing verification target for SysML v2 Reasoner.";
-        }
     }
 
     verification <'VER-ARCH-02'> independenceAndFaultCoverageAnalysis {
@@ -318,7 +294,7 @@ package EgasArch_Ver_Verification {
          * unconditional power-stage hardware shut-off, and 100% fault coverage across
          * FLT-01 ~ FLT-06 via PSM-01 ~ PSM-05.
          */
-        subject platform : TechnicalEgasPlatform;
+        subject platform :> technicalEgasPlatform;
 
         ref coveredFaults : SafetyFault [1..*] = (
             faultPvsDeviation, faultTorqueExcess, faultTpsPlausibility, faultThrottleActuatorStuck,
@@ -357,11 +333,6 @@ package EgasArch_Ver_Verification {
             document = "EGAS v6.0";
             itemId = ("EGAS-e101", "EGAS-e111", "EGAS-e127", "EGAS-e339", "EGAS-e343");
         }
-        @ValueStatus {
-            status = ValueStatusKind::reviewed;
-            rationale =
-                "Formal static CCF/FFI independence verification target for SysML v2 Reasoner.";
-        }
     }
 
     // =========================================================================
@@ -374,7 +345,7 @@ package EgasArch_Ver_Verification {
          * UC3 external torque reduction & release) satisfy SYSR-10 ~ SYSR-15 without
          * triggering false-positive fault confirmation or spurious safe-state entry.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify sysrBrakeOverrideTorque;
             verify sysrArbitrationPriority;
@@ -412,11 +383,6 @@ package EgasArch_Ver_Verification {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199");
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Maps 1:1 to Simulink Test Nominal Baseline Sequence 6 (zero false positives).";
         }
     }
 } // package EgasArch_Ver_Verification

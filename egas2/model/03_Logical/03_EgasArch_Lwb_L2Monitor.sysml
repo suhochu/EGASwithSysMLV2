@@ -1,21 +1,23 @@
 package EgasArch_Lwb_L2Monitor {
     doc
     /* SPES 2020 Logical Viewpoint - Abstraction Layer 1 (SUD: l2Monitor).
-     * Refines L2MonitorComponent into cohesive internal units covering all 6 Layer-1
-     * SUD requirements (SUD-L2-01 ~ SUD-L2-06) in EgasArch_Sysr_L2Monitor and all
-     * L2 white-box functions (FN-01 ~ FN-05, FN-14, FN-21, FN-22) in EgasArch_Fwb_Function.
+     * Refines `logicalEgasWb.ecu.l2Monitor` into 6 cohesive internal units covering
+     * all 6 Layer-1 SUD requirements (`SUD-L2-01` ~ `SUD-L2-06`) in `EgasArch_Sysr_L2Monitor`
+     * and all L2 white-box functions (`FN-01` ~ `FN-05`, `FN-14`, `FN-21`, `FN-22`) in
+     * `EgasArch_Fwb_Function`.
      */
     private import Allocations::*;
     private import ModelingMetadata::*;
+    private import FunctionalSafetySemanticLibrary::ArchitectureAndAnalysis::AsilAllocatedComponent;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
+    private import SPES2020SemanticLibrary::EngineeringMatrix::AbstractionLayer;
     private import EgasArch_Common_Units::TorqueQuantity;
+    private import EgasArch_Common_Signals::TorqueMonitorStatus;
+    private import EgasArch_Common_Catalog_SafetyTargets::sg01Asil;
     private import EgasArch_Lwb_Behavior::ExcessJudgeStateMachine;
-    private import EgasArch_Common_Metadata::*;
-    private import EgasArch_Common_Enums::*;
     private import EgasArch_Ctx_Context::*;
     private import EgasArch_Sysr_L2Monitor::*;
     private import EgasArch_Fwb_Function::*;
-    private import EgasArch_Lwb_Logical::L2MonitorComponent;
-    private import EgasArch_Lwb_Logical::AsilAllocatedComponent;
     private import EgasArch_Lwb_Logical::SafeStateRequestPort;
     private import EgasArch_Lwb_Logical::ExternalRequestFaultPort;
     private import EgasArch_Lwb_Logical::ThrottleFaultPort;
@@ -27,16 +29,18 @@ package EgasArch_Lwb_L2Monitor {
     private import EgasArch_Lwb_Logical::lsm03_ThrottleActuatorIcoEscalation;
     private import EgasArch_Lwb_Logical::lsm04_ExternalAndInputProtection;
 
-    // Internal value channel between L2 torque calculation units.
+    // Internal value channel reused across permissibleTorqueUnit, actualTorqueUnit, and excessJudgeUnit.
     port def TorqueValuePort {
         out attribute torque : TorqueQuantity;
     }
 
+    // Reused 6 times across the Layer-1 SUD units inside `l2MonitorSud`.
     part def L2MonitorUnitComponent :> AsilAllocatedComponent {
         doc
         /* Layer-1 LC unit inside the l2Monitor SUD. Inherits ASIL B without
          * decomposition; intra-SUD FFI, FIT, and DC are not modeled.
          */
+        :>> asil = sg01Asil;
         @AbstractionLayer { layer = 1; }
         @SourceRef {
             document = "EGAS v6.0";
@@ -44,12 +48,13 @@ package EgasArch_Lwb_L2Monitor {
         }
     }
 
-    part def <'SUD-L2'> L2MonitorSudComponent :> L2MonitorComponent {
+    // Layer-1 SUD usage directly subsetting `logicalEgasWb.ecu.l2Monitor` (eliminating single-use `L2MonitorSudComponent`).
+    part <'SUD-L2'> l2MonitorSud :> logicalEgasWb.ecu.l2Monitor {
         doc
         /* SUD l2Monitor (Abstraction Layer 1):
-         * Adopts the black-box interface of L2MonitorComponent and delegates all
-         * boundary ports to 6 specialized monitoring units realizing SUD-L2-01~06
-         * and FN-01~05, FN-14, FN-21, FN-22.
+         * Adopts the black-box interface of `logicalEgasWb.ecu.l2Monitor` and delegates
+         * all boundary ports to 6 specialized monitoring units realizing `SUD-L2-01`~`06`
+         * and `FN-01`~`05`, `FN-14`, `FN-21`, `FN-22`.
          */
         @AbstractionLayer { layer = 1; }
         @SourceRef {
@@ -85,7 +90,9 @@ package EgasArch_Lwb_L2Monitor {
              */
             port permissibleIn : ~TorqueValuePort;
             port actualIn : ~TorqueValuePort;
-            port torqueMonitor : TorqueMonitorPort;
+            port torqueMonitor {
+                out item monitorStatus : TorqueMonitorStatus;
+            }
             port excessSafeStateOut : SafeStateRequestPort;
             exhibit state excessJudgeBehavior : ExcessJudgeStateMachine;
         }
@@ -131,7 +138,7 @@ package EgasArch_Lwb_L2Monitor {
             port safeStateRequestOut : SafeStateRequestPort;
         }
 
-        // Boundary Port Delegations (Parent L2MonitorComponent -> Child Units)
+        // Boundary Port Delegations (Parent l2Monitor -> Child Units)
         bind accelerationInput = permissibleTorqueUnit.accelerationInput;
         bind cruiseControlInput = permissibleTorqueUnit.cruiseControlInput;
         bind cruiseControlInput = externalRequestGuardUnit.cruiseControlInput;
@@ -156,9 +163,6 @@ package EgasArch_Lwb_L2Monitor {
         connect externalRequestGuardUnit.extSafeStateOut to safeStateCoordinatorUnit.extReqIn;
         connect throttleActuatorDiagUnit.tpsSafeStateOut to safeStateCoordinatorUnit.tpsReqIn;
     }
-
-    // Layer-1 SUD instance refining logicalEgasWb.ecu.l2Monitor one abstraction layer down.
-    part l2MonitorSud : L2MonitorSudComponent;
 
     // =========================================================================
     // Layer-1 Function Allocations (FN-01~05, FN-14, FN-21, FN-22 -> SUD Units)
@@ -187,9 +191,6 @@ package EgasArch_Lwb_L2Monitor {
 
     // =========================================================================
     // Layer-1 Requirement Satisfaction (Subject-Type-Safe) & Unit Traceability
-    // SUD-L2-01 ~ SUD-L2-06 have `subject : EngineControlUnit` in 04_2_EgasArch_Sysr_L2Monitor,
-    // so `satisfy` binds to logicalEgasWb.ecu while `#refinement dependency` traces each
-    // SUD unit to its specific SUD-L2 requirement.
     // =========================================================================
     satisfy sudTorqueComparison by logicalEgasWb.ecu;
     satisfy sudExcessConfirmation by logicalEgasWb.ecu;
@@ -222,7 +223,7 @@ package EgasArch_Lwb_L2Monitor {
         to sudExternalTorqueRequestProtection;
 
     // =========================================================================
-    // Layer-1 Safety Mechanism Refinement (SUD Units -> Layer-0 SM-02 / SM-03 / SM-04)
+    // Layer-1 Safety Mechanism Refinement (SUD Units -> Layer-0 LSM-02 / LSM-03 / LSM-04)
     // =========================================================================
     #refinement dependency sudUnitsRefineSm02
         from

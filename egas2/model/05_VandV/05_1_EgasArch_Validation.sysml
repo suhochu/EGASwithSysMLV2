@@ -9,9 +9,11 @@ package EgasArch_Val_Validation {
      */
     private import VerificationCases::*;
     private import ScalarValues::*;
+    private import FunctionalSafetySemanticLibrary::Types::SafeState;
+    private import FunctionalSafetySemanticLibrary::FaultOntology::SafetyFault;
+    private import FunctionalSafetySemanticLibrary::FaultOntology::SafetyFailure;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Metadata::*;
-    private import EgasArch_Common_Enums::*;
     private import EgasArch_Common_Faults::*;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
     private import EgasArch_Common_Catalog_RequirementTargets::*;
@@ -31,7 +33,7 @@ package EgasArch_Val_Validation {
          * the system reaches the applicable safe state (TorqueLimited, FuelCutOff, or
          * FullCutOff) and issues the optical driver warning within sg01Ftti.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify sg01;
         }
@@ -76,11 +78,6 @@ package EgasArch_Val_Validation {
             document = "EGAS v6.0";
             itemId = ("EGAS-e83", "EGAS-e87",);
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Validates SG-01 (ASIL B). FTTI (catalog sg01Ftti) and safeState stage selection are pilotAssumed and pending user approval.";
-        }
     }
 
     // =========================================================================
@@ -93,7 +90,7 @@ package EgasArch_Val_Validation {
          * tracking error stays within steadyStateTrackingLimit and overshoot remains
          * within the agreed limit.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify SteadyStatePrecisionRequirement;
         }
@@ -122,11 +119,6 @@ package EgasArch_Val_Validation {
         );
 
         @SourceRef { document = "Legacy DemonstrateSteadyStatePrecision"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The limit follows SteadyStatePrecisionRequirement (catalog steadyStateTrackingLimit, pilotAssumed); the overshoot limit is not set.";
-        }
     }
 
     verification <'val-Shr-02'> torqueInterventionValidation {
@@ -137,7 +129,7 @@ package EgasArch_Val_Validation {
          * reduced within interventionResponseBudget, and driver-request control
          * (driverDemand) returns after the release.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify TorqueInterventionRequirement;
         }
@@ -170,11 +162,6 @@ package EgasArch_Val_Validation {
         @SourceRef {
             document = "Legacy TestInterventionViaAirflow, TestInterventionViaFuelIgnition";
         }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The budget follows TorqueInterventionRequirement (catalog interventionResponseBudget, pilotAssumed).";
-        }
     }
 
     verification <'val-Shr-03'> pedalResponseValidation {
@@ -184,7 +171,7 @@ package EgasArch_Val_Validation {
          * air and fuel commands are output within pedalResponseBudget; safety reactions
          * defined in EgasArch_Shr_Fsr keep priority.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify PedalResponseRequirement;
         }
@@ -213,11 +200,6 @@ package EgasArch_Val_Validation {
         );
 
         @SourceRef { document = "Legacy TestDriverPedalResponsiveness"; }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "The budget follows PedalResponseRequirement (catalog pedalResponseBudget, pilotAssumed).";
-        }
     }
 
     verification <'val-Shr-04'> functionalSafetyComplianceValidation {
@@ -226,7 +208,7 @@ package EgasArch_Val_Validation {
          * ISO 26262 for the ASIL of the safety goal (ASIL B). Acceptance criterion:
          * every required work product exists and is reviewed.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify FunctionalSafetyComplianceRequirement;
         }
@@ -253,11 +235,6 @@ package EgasArch_Val_Validation {
             document = "EGAS v6.0";
             itemId = "EGAS-e90";
         }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "ISO 26262 compliance for the safety goal ASIL (ASIL B) is directly required by EGAS (EGAS-e90).";
-        }
     }
 
     verification <'val-Shr-05'> brakeOverrideValidation {
@@ -269,7 +246,7 @@ package EgasArch_Val_Validation {
          * power is reduced to a controllable maximum limit within interventionResponseBudget
          * independent of input order, and driverDemand resumes upon release.
          */
-        subject egas : EgasSystem;
+        subject egasSystem :> egasContext.egas;
         objective {
             verify BrakeOverrideRequirement;
         }
@@ -304,11 +281,6 @@ package EgasArch_Val_Validation {
         @SourceRef {
             document = "EGAS v6.0";
             itemId = ("EGAS-e197", "EGAS-e198", "EGAS-e199", "EGAS-e246", "EGAS-e247",);
-        }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Brake priority over acceleration is given by EGAS (10.1.2.4); interventionResponseBudget is pilotAssumed. Pending user approval.";
         }
     }
 } // package EgasArch_Val_Validation

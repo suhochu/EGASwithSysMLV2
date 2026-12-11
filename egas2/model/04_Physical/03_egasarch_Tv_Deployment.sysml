@@ -12,8 +12,10 @@ package EgasArch_Tv_Deployment {
     private import ModelingMetadata::*;
     private import Parts::Part;
     private import Ports::Port;
-    private import EgasArch_Common_Enums::*;
-    private import EgasArch_Common_Metadata::*;
+    private import FunctionalSafetySemanticLibrary::*;
+    private import EgasSemanticLibrary::*;
+    private import EgasArch_Common_Enums::FaultModeKind;
+    private import EgasArch_Common_Metadata::EgasItemSafetyMechanism;
     private import EgasArch_Common_Faults::*;
     private import EgasArch_Lwb_Logical::*;
     private import EgasArch_Lwb_L2Monitor::l2MonitorSud;
@@ -66,8 +68,8 @@ package EgasArch_Tv_Deployment {
 
     // =========================================================================
     // 4. Physical-Level Safety Mechanism Deployment (ISO 26262: PSM-01 ~ PSM-05)
-    // Includes ONLY active Detection / Reaction / Safe-State elements per SM chain
-    // (generic host MCU and fault-originating sensors/actuators are excluded).
+    // Reused 5 times across PSM-01 ~ PSM-05; includes ONLY active Detection /
+    // Reaction / Safe-State elements per SM chain.
     // =========================================================================
     occurrence def PhysicalSafetyMechanismDeployment {
         ref logicalSm : LogicalSafetyMechanism [1];
@@ -75,7 +77,7 @@ package EgasArch_Tv_Deployment {
         ref action reactionTasks : ExecutionTask [0..*];
         ref part safetyHwMechanisms : Part [0..*];
         ref safetyPorts : Port [0..*];
-        ref safetyChannels : CommunicationResource [1..*];
+        ref safetyChannels : PhysicalCommunicationChannel [1..*];
     }
 
     occurrence <'PSM-01'> psm01_PedalPlausibilityLimpHome : PhysicalSafetyMechanismDeployment {
@@ -89,13 +91,15 @@ package EgasArch_Tv_Deployment {
         ref action :>> reactionTasks = l1ControlTask;
         ref :>> safetyChannels = technicalEgasPlatform.pvsAnalogBus;
 
-        @SafetyMechanism {
+        @EgasItemSafetyMechanism {
             smId = "PSM-01";
             kind = MechanismKind::plausibility;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
+            targetFaultModes = "pvsChannelDeviation";
             monitoringLevel = MonitoringLevel::L1;
+            egasCategory = EgasMechanismCategory::redundantSensorPlausibility;
             targetFaults = FaultModeKind::pvsChannelDeviation;
         }
 
@@ -118,13 +122,15 @@ package EgasArch_Tv_Deployment {
             technicalEgasPlatform.mcuToPowerStageCtrl,
         );
 
-        @SafetyMechanism {
+        @EgasItemSafetyMechanism {
             smId = "PSM-02";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
+            targetFaultModes = "torqueExcess";
             monitoringLevel = MonitoringLevel::L2;
+            egasCategory = EgasMechanismCategory::continuousFunctionalMonitoring;
             targetFaults = FaultModeKind::torqueExcess;
         }
 
@@ -148,13 +154,15 @@ package EgasArch_Tv_Deployment {
             technicalEgasPlatform.tpsAnalogBus, technicalEgasPlatform.l2IcoLine,
         );
 
-        @SafetyMechanism {
+        @EgasItemSafetyMechanism {
             smId = "PSM-03";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
+            targetFaultModes = ("tpsPlausibilityDrift", "throttleActuatorStuck",);
             monitoringLevel = MonitoringLevel::L2;
+            egasCategory = EgasMechanismCategory::actuatorPlausibility;
             targetFaults = (
                 FaultModeKind::tpsPlausibilityDrift, FaultModeKind::throttleActuatorStuck,
             );
@@ -177,13 +185,15 @@ package EgasArch_Tv_Deployment {
         ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
         ref :>> safetyChannels = technicalEgasPlatform.vehicleCanBus;
 
-        @SafetyMechanism {
+        @EgasItemSafetyMechanism {
             smId = "PSM-04";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
+            targetFaultModes = "externalCanFault";
             monitoringLevel = MonitoringLevel::L2;
+            egasCategory = EgasMechanismCategory::externalRequestProtection;
             targetFaults = FaultModeKind::externalCanFault;
         }
 
@@ -208,13 +218,15 @@ package EgasArch_Tv_Deployment {
             technicalEgasPlatform.spiQnaBus, technicalEgasPlatform.l3ShutOffLine,
         );
 
-        @SafetyMechanism {
+        @EgasItemSafetyMechanism {
             smId = "PSM-05";
-            kind = MechanismKind::questionAnswer;
+            kind = MechanismKind::watchdog;
             scope = SmScopeKind::endToEnd;
             elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
+            targetFaultModes = "controllerIntegrityFault";
             monitoringLevel = MonitoringLevel::L3;
+            egasCategory = EgasMechanismCategory::qnaControllerMonitoring;
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
 
@@ -238,8 +250,8 @@ package EgasArch_Tv_Deployment {
 
     assert constraint l1L2SharedMpuProtection {
         doc
-        /* Because L1 and L2 tasks share FunctionControllerMcu, hardware MPU spatial
-         * partitioning must be enabled to support indepL2FromL1 FFI.
+        /* Because L1 and L2 tasks share mcu, hardware MPU spatial partitioning must
+         * be enabled to support indepL2FromL1 FFI.
          */
         l1ControlTask.scheduler.hostNode == l2MonitorTask.scheduler.hostNode implies
         technicalEgasPlatform.mcu.hasMpuProtection
@@ -247,8 +259,8 @@ package EgasArch_Tv_Deployment {
 
     assert constraint independentHardwareShutOffEnforced {
         doc
-        /* PowerOutputStageHw enforces independent L2 ICO and L3 hardwired shut-off
-         * paths unconditionally.
+        /* powerStage enforces independent L2 ICO and L3 hardwired shut-off paths
+         * unconditionally.
          */
         technicalEgasPlatform.powerStage.hasIndependentHardwareShutOff
     }
@@ -263,7 +275,6 @@ package EgasArch_Tv_Deployment {
 
     // =========================================================================
     // First-Class Fault Mitigation Traceability (PSM-01 ~ PSM-05 -> FLT-01 ~ FLT-06)
-    // Enables Reasoner detection of any uncovered SafetyFault.
     // =========================================================================
     #MitigatesFault dependency psm01MitigatesPvsFault
         from psm01_PedalPlausibilityLimpHome

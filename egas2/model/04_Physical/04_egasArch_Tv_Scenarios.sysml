@@ -11,11 +11,12 @@ package EgasArch_Tv_Scenarios {
      */
     private import ScalarValues::*;
     private import SI::*;
+    private import FunctionalSafetySemanticLibrary::Types::SafeState;
+    private import FunctionalSafetySemanticLibrary::FaultOntology::SafetyFault;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
     private import EgasArch_Common_Faults::*;
-    private import EgasArch_Ctx_Context::SafeState;
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
     private import EgasArch_Ctx_Context::FullCutOff;

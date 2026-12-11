@@ -1,13 +1,16 @@
 package EgasArch_Fwb_Function {
     private import ScalarValues::*;
+    private import SPES2020SemanticLibrary::FunctionalViewpoint::FunctionalWhiteBox;
+    private import EgasSemanticLibrary::ControllerMonitoring::*;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Fbb_Function::*;
 
-    action def <'UF-G1-WB'> EgasUserFunctionsWb :> EgasUserFunctions {
+    // Subsets `egasUf` directly via usage-to-usage subsetting (`:>`) without a redundant
+    // single-use `action def EgasUserFunctionsWb`.
+    #FunctionalWhiteBox action <'UF-G1-WB'> egasUfWb :> egasUf {
         doc
-        /* UF-G1-WB: Complete Functional White-Box specialization of UF-G1
-         * (EgasUserFunctions). Inherits all 15 user functions (UF-01 ~ UF-15) and
+        /* UF-G1-WB: Complete Functional White-Box refinement of UF-G1 (egasUf). Inherits all 15 user functions (UF-01 ~ UF-15) and
          * inter-UF flows from EgasArch_Fbb_Function, and redefines (:>>) every user
          * function with inline atomic white-box actions (FN-01 ~ FN-26) without
          * introducing redundant standalone action defs.
@@ -143,7 +146,7 @@ package EgasArch_Fwb_Function {
             action <'FN-11'> limitTorqueDemand {
                 doc
                 /* FN-11: limit the torque demand while the limp home limit applies.
-                 * The limit value is the pilotAssumed catalog entry limpHomeTorqueLimit.
+                 * The limit value is the catalog entry limpHomeTorqueLimit.
                  */
                 in limpHomeActive : Boolean;
                 in demand : TorqueDemand;
@@ -416,6 +419,4 @@ package EgasArch_Fwb_Function {
             bind actuateThrottleAndAcquireFeedback.throttleFeedback = throttleFeedback;
         }
     }
-
-    action egasUfWb : EgasUserFunctionsWb;
 } // package EgasArch_Fwb_Function

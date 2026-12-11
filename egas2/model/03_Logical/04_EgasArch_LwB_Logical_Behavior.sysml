@@ -2,15 +2,15 @@ package EgasArch_Lwb_Behavior {
     doc
     /* SPES 2020 Logical Viewpoint - Leaf Component State Machines (Section 6.6 Step 4).
      * Separates stateful total-behavior definitions for key leaf logical components
-     * (LC-04 L2Reaction, LC-05 L2Output, LC-06 L3Monitor, and Layer-1 SUD excessJudgeUnit)
+     * (LC-04 l2Reaction, LC-05 l2Output, LC-06 l3Monitor, and Layer-1 SUD excessJudgeUnit)
      * into a dedicated package imported by EgasArch_Lwb_Logical and EgasArch_Lwb_L2Monitor.
      */
     private import ScalarValues::Integer;
+    private import EgasSemanticLibrary::ControllerMonitoring::QnaAnswer;
     private import EgasArch_Common_Signals::SafeStateRequest;
     private import EgasArch_Common_Signals::ThrottleFaultStatus;
     private import EgasArch_Common_Signals::InjectionCutOffRequest;
     private import EgasArch_Common_Signals::ShutOffRequest;
-    private import EgasArch_Common_Signals::QnaAnswer;
     private import EgasArch_Common_Signals::TorqueExcessFlag;
     private import EgasArch_Common_Catalog_SafetyTargets::l3WrongAnswerThreshold;
     private import EgasArch_Common_Catalog_SafetyTargets::sudConfirmationTime;
@@ -20,7 +20,7 @@ package EgasArch_Lwb_Behavior {
 
     state def <'SM-LC04'> L2ReactionStateMachine {
         doc
-        /* Escalation state machine of L2ReactionComponent (SYSR-03, SYSR-21):
+        /* Escalation state machine of l2Reaction (SYSR-03, SYSR-21):
          * normalPassThrough -> stage1TorqueLimited -> stage2FuelCutOff (ICO).
          */
         entry;
@@ -59,8 +59,8 @@ package EgasArch_Lwb_Behavior {
 
     state def <'SM-LC05'> L2OutputStateMachine {
         doc
-        /* Output-stage actuation and latched shut-off state machine of L2OutputComponent
-         * (SYSR-04, SYSR-19, SYSR-21; OI-24 latch release only on next driving cycle).
+        /* Output-stage actuation and latched shut-off state machine of l2Output
+         * (SYSR-04, SYSR-19, SYSR-21; latch release only on next driving cycle).
          */
         entry;
         then activeOutput;

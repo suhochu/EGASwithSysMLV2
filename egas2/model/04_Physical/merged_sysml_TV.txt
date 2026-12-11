@@ -1,4 +1,4 @@
-##01_egasArch_Tv_hardware.sysml##
+##01_egasarch_Tv_hardware.sysml##
 package EgasArch_Tv_Hardware {
     doc
     /* SPES 2020 Technical Viewpoint - Hardware Topology & Communication Resources
@@ -7,6 +7,9 @@ package EgasArch_Tv_Hardware {
      * ComputingResource and typed `connection def` connectors for physical
      * CommunicationResources, keeping the model concise, Reasoner-ready, and
      * directly mappable to System Composer / Simulink connectors.
+     *
+     * @SafetyMechanism is attached ONLY to physical elements that actively perform
+     * safety detection or reaction (excluding generic host nodes and fault targets).
      */
     private import ScalarValues::*;
     private import SI::*;
@@ -39,10 +42,19 @@ package EgasArch_Tv_Hardware {
     }
 
     // Physical Hardware Interface Ports
-    port def PhysicalBusPort;
-    port def AnalogLinePort;
-    port def PowerDrivePort;
-    port def DiscreteShutOffPort;
+    port def PhysicalBusPort {
+        out item txFrame;
+        in item rxFrame;
+    }
+    port def AnalogLinePort {
+        out attribute analogSignal : Real;
+    }
+    port def PowerDrivePort {
+        out attribute driveSignal : Real;
+    }
+    port def DiscreteShutOffPort {
+        out attribute shutOffActive : Boolean;
+    }
 
     // =========================================================================
     // 2. Physical Communication Resources as Typed `connection def` (SPES 7.2.4/7.2.5)
@@ -67,12 +79,16 @@ package EgasArch_Tv_Hardware {
         end externalEnd : PhysicalBusPort;
         end ecuEnd : PhysicalBusPort;
 
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "10 ms CAN cycle and 2 ms transport delay are pilot simulation parameters for SM-04.";
+        @SafetyMechanism {
+            smId = "SM-CH-01";
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = FaultModeKind::externalCanFault;
         }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e51", "EGAS-e108", "EGAS-e494"); }
     }
 
     connection def <'BUS-SPI'> SpiQnaChannel :> CommunicationResource {
@@ -83,13 +99,18 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end mcuEnd : PhysicalBusPort;
-        end asicEnd : PhysicalBusPort;
+        end asicEnd : ~PhysicalBusPort;
 
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "1 ms SPI Q&A transfer latency is a pilot simulation parameter for SM-05.";
+        @SafetyMechanism {
+            smId = "SM-CH-02";
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
         }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
     }
 
     connection def <'BUS-ADC'> AnalogSensorChannel :> CommunicationResource {
@@ -99,12 +120,19 @@ package EgasArch_Tv_Hardware {
          */
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
-        end sensorEnd : AnalogLinePort;
-        end mcuEnd : AnalogLinePort;
+        end sensorEnd;
+        end mcuEnd : ~AnalogLinePort;
 
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "1 ms ADC acquisition/filtering delay is a pilot simulation parameter.";
+        @SafetyMechanism {
+            smId = "SM-CH-03";
+            kind = MechanismKind::plausibility;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L1;
+            targetFaults = (
+                FaultModeKind::pvsChannelDeviation, FaultModeKind::tpsPlausibilityDrift
+            );
         }
     }
 
@@ -116,14 +144,20 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end sourceEnd : DiscreteShutOffPort;
-        end targetEnd : DiscreteShutOffPort;
+        end targetEnd : ~DiscreteShutOffPort;
 
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e127"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Direct independent shut-off path bypassing the function controller is mandated by EGAS.";
+        @SafetyMechanism {
+            smId = "SM-CH-04";
+            kind = MechanismKind::hardwareShutOff;
+            scope = SmScopeKind::reaction;
+            elementKind = SmElementKind::physicalChannel;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = (
+                FaultModeKind::throttleActuatorStuck, FaultModeKind::controllerIntegrityFault
+            );
         }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e127"); }
     }
 
     connection def <'BUS-DRV'> PowerDriveChannel :> CommunicationResource {
@@ -134,12 +168,7 @@ package EgasArch_Tv_Hardware {
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
         end driverEnd : PowerDrivePort;
-        end loadEnd : PowerDrivePort;
-
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "1 ms electrical drive propagation delay is a pilot simulation parameter.";
-        }
+        end loadEnd;
     }
 
     // =========================================================================
@@ -147,9 +176,9 @@ package EgasArch_Tv_Hardware {
     // =========================================================================
     part def <'HW-MCU'> FunctionControllerMcu :> ComputingResource {
         doc
-        /* Main ECU microcontroller executing L1 control/diagnostics and L2 functional
-         * monitoring/reaction tasks. Relies on MPU spatial partitioning for L1/L2 FFI
-         * and dual ADC channels for independent sensor acquisition (EGAS-e101, e127).
+        /* Main ECU microcontroller hosting L1 control/diagnostics and L2 monitoring/
+         * reaction SW tasks. As a generic execution host, the MCU itself is NOT tagged
+         * as a Safety Mechanism; only its dedicated L2 ICO discrete output port is.
          */
         :>> powerDomain = PowerDomainKind::vddMcu;
         :>> clockDomain = ClockDomainKind::clkMcu;
@@ -157,19 +186,25 @@ package EgasArch_Tv_Hardware {
         attribute hasMpuProtection : Boolean = true;
         attribute hasDualAdcChannels : Boolean = true;
 
-        port pvsAnalogIn : AnalogLinePort;
-        port tpsAnalogIn : AnalogLinePort;
-        port engineSensorIn : AnalogLinePort;
+        port pvsAnalogIn : ~AnalogLinePort;
+        port tpsAnalogIn : ~AnalogLinePort;
+        port engineSensorIn : ~AnalogLinePort;
         port canInterface : PhysicalBusPort;
         port spiQnaPort : PhysicalBusPort;
         port powerStageCtrlOut : PowerDrivePort;
-        port l2IcoOut : DiscreteShutOffPort;
+        port l2IcoOut : DiscreteShutOffPort {
+            @SafetyMechanism {
+                smId = "SM-PT-01";
+                kind = MechanismKind::hardwareShutOff;
+                scope = SmScopeKind::reaction;
+                elementKind = SmElementKind::physicalPort;
+                abstractionLevel = SmAbstractionLevel::physical;
+                monitoringLevel = MonitoringLevel::L2;
+                targetFaults = FaultModeKind::throttleActuatorStuck;
+            }
+        }
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e76", "EGAS-e101", "EGAS-e127"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "Representative ASIL B MCU with MPU and dual ADC for EGAS L1/L2 software.";
-        }
     }
 
     part def <'HW-L3'> MonitoringModuleAsic :> ComputingResource {
@@ -183,45 +218,67 @@ package EgasArch_Tv_Hardware {
         :>> asilCapability = AsilLevel::B;
         attribute monitorsMcuPowerAndReset : Boolean = true;
 
-        port spiQnaPort : PhysicalBusPort;
-        port hardwiredShutOffOut : DiscreteShutOffPort;
-
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e343"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Physically independent monitoring module with separate clock/shut-off path is mandated by EGAS.";
+        port spiQnaPort : ~PhysicalBusPort;
+        port hardwiredShutOffOut : DiscreteShutOffPort {
+            @SafetyMechanism {
+                smId = "SM-PT-02";
+                kind = MechanismKind::hardwareShutOff;
+                scope = SmScopeKind::reaction;
+                elementKind = SmElementKind::physicalPort;
+                abstractionLevel = SmAbstractionLevel::physical;
+                monitoringLevel = MonitoringLevel::L3;
+                targetFaults = FaultModeKind::controllerIntegrityFault;
+            }
         }
+
+        @SafetyMechanism {
+            smId = "SM-HW-01";
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
+        }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e111", "EGAS-e339", "EGAS-e343"); }
     }
 
     part def <'HW-PWR'> PowerOutputStageHw {
         doc
         /* Actuator power output stage (throttle H-Bridge driver + fuel injector cut-off
          * switch). Implements a hardware AND-gate so either L2 ICO or L3 hardwired
-         * shut-off unconditionally de-energizes throttle and cuts fuel (SM-03, SM-05).
+         * shut-off unconditionally de-energizes throttle and cuts fuel (SM-02~SM-05).
          */
         attribute powerDomain : PowerDomainKind = PowerDomainKind::vddPowerStage;
         attribute asilCapability : AsilLevel = AsilLevel::B;
         attribute hasIndependentHardwareShutOff : Boolean = true;
         attribute shutOffSwitchingTime : DurationQuantity = 5 [milli * s];
 
-        port mcuCtrlIn : PowerDrivePort;
-        port l2IcoIn : DiscreteShutOffPort;
-        port l3ShutOffIn : DiscreteShutOffPort;
+        port mcuCtrlIn : ~PowerDrivePort;
+        port l2IcoIn : ~DiscreteShutOffPort;
+        port l3ShutOffIn : ~DiscreteShutOffPort;
         port throttleDriveOut : PowerDrivePort;
         port fuelInjectorOut : PowerDrivePort;
 
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e127", "EGAS-e403", "EGAS-e489"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "5 ms hardware power-stage switching time is a pilot simulation parameter.";
+        @SafetyMechanism {
+            smId = "SM-HW-02";
+            kind = MechanismKind::hardwareShutOff;
+            scope = SmScopeKind::reaction;
+            elementKind = SmElementKind::hwElement;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::torqueExcess, FaultModeKind::throttleActuatorStuck,
+                FaultModeKind::externalCanFault, FaultModeKind::controllerIntegrityFault
+            );
         }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e127", "EGAS-e403", "EGAS-e489"); }
     }
 
     part def <'HW-PED'> PedalSensorAssemblyHw {
         doc
         /* Dual-channel accelerator pedal sensor hardware (PVS1/PVS2) with electrically
-         * separated analog channels (SM-01, SYSR-16).
+         * separated analog channels (fault target monitored by SM-01, SYSR-16).
          */
         attribute asilCapability : AsilLevel = AsilLevel::B;
         attribute channelCount : Integer = 2;
@@ -229,31 +286,22 @@ package EgasArch_Tv_Hardware {
         port pvsAnalogOut : AnalogLinePort;
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e75", "EGAS-e95", "EGAS-e168"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale = "Dual-channel PVS assembly is mandated by EGAS SReq-01.";
-        }
     }
 
     part def <'HW-THR'> ThrottleActuatorHw {
         doc
         /* Electronic throttle body hardware: DC motor actuator with mechanical return
          * spring (default limp-home position when de-energized) and dual TPS1/TPS2
-         * sensors (SM-03, SYSR-17).
+         * sensors (fault target monitored by SM-03, SYSR-17).
          */
         attribute asilCapability : AsilLevel = AsilLevel::B;
         attribute channelCount : Integer = 2;
         attribute defaultMechanicalSpringReturn : Boolean = true;
 
-        port throttleDriveIn : PowerDrivePort;
+        port throttleDriveIn : ~PowerDrivePort;
         port tpsAnalogOut : AnalogLinePort;
 
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e77", "EGAS-e96", "EGAS-e154"); }
-        @ValueStatus {
-            status = ValueStatusKind::'standard';
-            rationale =
-                "Dual-channel TPS and mechanical default spring return are mandated by EGAS SReq-02.";
-        }
     }
 
     // =========================================================================
@@ -266,7 +314,7 @@ package EgasArch_Tv_Hardware {
          * connections (no redundant intermediate bus parts).
          */
         port vehicleCanIn : PhysicalBusPort;
-        port engineSensorIn : AnalogLinePort;
+        port engineSensorIn : ~AnalogLinePort;
         port fuelInjectorOut : PowerDrivePort;
 
         part pedalHw : PedalSensorAssemblyHw;
@@ -362,21 +410,11 @@ package EgasArch_Tv_Tasks {
     part <'SCH-MCU'> mcuScheduler : Scheduler {
         :>> policy = SchedulingPolicyKind::fixedPriorityPreemptive;
         ref part :>> hostNode = technicalEgasPlatform.mcu;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Fixed-priority preemptive RTOS scheduler on FunctionControllerMcu (L2 reaction > L2 monitor > L1 control).";
-        }
     }
 
     part <'SCH-L3'> l3AsicScheduler : Scheduler {
         :>> policy = SchedulingPolicyKind::timeTriggered;
         ref part :>> hostNode = technicalEgasPlatform.l3Asic;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Deterministic time-triggered watchdog scheduler on independent MonitoringModuleAsic.";
-        }
     }
 
     // =========================================================================
@@ -392,10 +430,14 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 10 [milli * s];
         :>> priority = 2;
         ref part :>> scheduler = mcuScheduler;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "10 ms cycle aligns with typical EGAS torque-control loop and Simulink Ts = 0.01 s.";
+        @SafetyMechanism {
+            smId = "SM-TK-01";
+            kind = MechanismKind::plausibility;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L1;
+            targetFaults = FaultModeKind::pvsChannelDeviation;
         }
     }
 
@@ -409,9 +451,17 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 10 [milli * s];
         :>> priority = 3;
         ref part :>> scheduler = mcuScheduler;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale = "10 ms L2 monitoring cycle with higher priority than L1 control.";
+        @SafetyMechanism {
+            smId = "SM-TK-02";
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::detection;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::torqueExcess, FaultModeKind::tpsPlausibilityDrift,
+                FaultModeKind::throttleActuatorStuck, FaultModeKind::externalCanFault,
+            );
         }
     }
 
@@ -425,10 +475,17 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 10 [milli * s];
         :>> priority = 4;
         ref part :>> scheduler = mcuScheduler;
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "Highest priority on MCU to guarantee deterministic fault reaction latency.";
+        @SafetyMechanism {
+            smId = "SM-TK-03";
+            kind = MechanismKind::monitor;
+            scope = SmScopeKind::reaction;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L2;
+            targetFaults = (
+                FaultModeKind::torqueExcess, FaultModeKind::tpsPlausibilityDrift,
+                FaultModeKind::throttleActuatorStuck, FaultModeKind::externalCanFault,
+            );
         }
     }
 
@@ -442,12 +499,16 @@ package EgasArch_Tv_Tasks {
         :>> deadline = 40 [milli * s];
         :>> priority = 1;
         ref part :>> scheduler = l3AsicScheduler;
-        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369"); }
-        @ValueStatus {
-            status = ValueStatusKind::pilotAssumed;
-            rationale =
-                "40 ms Q&A period satisfies EGAS qnaCycleMax (80 ms) with 2x margin (Simulink Ts = 0.04 s).";
+        @SafetyMechanism {
+            smId = "SM-TK-04";
+            kind = MechanismKind::questionAnswer;
+            scope = SmScopeKind::endToEnd;
+            elementKind = SmElementKind::swTask;
+            abstractionLevel = SmAbstractionLevel::physical;
+            monitoringLevel = MonitoringLevel::L3;
+            targetFaults = FaultModeKind::controllerIntegrityFault;
         }
+        @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369",); }
     }
 
     // =========================================================================
@@ -548,8 +609,9 @@ package EgasArch_Tv_Deployment {
     /* SPES 2020 Technical Viewpoint - Viewpoint Mapping & Physical SM Deployment
      * (Section 7.3 Mapping between Viewpoints).
      * Allocates LV logical components and channels onto TV execution tasks, physical
-     * hardware nodes, and communication resources; tags all physical elements with
-     * their End-to-End Safety Mechanism IDs (SM-01 ~ SM-05); and closes the Reasoner
+     * hardware nodes, and communication resources; maps each LogicalSafetyMechanism
+     * strictly to the active physical Detection -> Reaction -> SafeState elements
+     * (excluding generic host nodes and fault targets); and closes the Reasoner
      * verification chain for CCF/FFI independence.
      */
     private import Allocations::*;
@@ -563,7 +625,6 @@ package EgasArch_Tv_Deployment {
     private import EgasArch_Lwb_L2Monitor::l2MonitorSud;
     private import EgasArch_Tv_Hardware::*;
     private import EgasArch_Tv_Tasks::*;
-    private import EgasArch_Lwb_Logical::*;
 
     // =========================================================================
     // 1. Logical Component -> Execution Task Allocations
@@ -610,80 +671,94 @@ package EgasArch_Tv_Deployment {
         allocate logicalEgasWb.ecu.torqueIntervention to technicalEgasPlatform.vehicleCanBus;
 
     // =========================================================================
-    // 4. Physical-Level Safety Mechanism Tagging (ISO 26262: SM-01 ~ SM-05)
-    // Maps each LV LogicalSafetyMechanism to all physical HW nodes, physical buses,
-    // and execution tasks realizing that chain (FMEDA / System Composer SSOT).
+    // 4. Physical-Level Safety Mechanism Deployment (ISO 26262: PSM-01 ~ PSM-05)
+    // Includes ONLY active Detection / Reaction / Safe-State elements per SM chain
+    // (generic host MCU and fault-originating sensors/actuators are excluded).
     // =========================================================================
     occurrence def PhysicalSafetyMechanismDeployment {
         ref logicalSm : LogicalSafetyMechanism [1];
-        ref part hardwareNodes : Part [1..*];
-        ref physicalPorts : Port [0..*];
-        ref physicalChannels : CommunicationResource [1..*];
-        ref action executionTasks : ExecutionTask [1..*];
+        ref action detectionTasks : ExecutionTask [1..*];
+        ref action reactionTasks : ExecutionTask [0..*];
+        ref part safetyHwMechanisms : Part [0..*];
+        ref safetyPorts : Port [0..*];
+        ref safetyChannels : CommunicationResource [1..*];
     }
 
     occurrence <'PSM-01'> psm01_PedalPlausibilityLimpHome : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-01: PVS plausibility detection & limp-home reaction executed by
+         * l1InputDiagnostics / l1Control inside l1ControlTask over pvsAnalogBus.
+         * Host MCU and fault-originating pedalHw are excluded.
+         */
         ref :>> logicalSm = lsm01_PedalPlausibilityLimpHome;
-        ref part <'SM-01-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.pedalHw, technicalEgasPlatform.mcu,
-        );
-        ref <'SM-01-CH'> :>> physicalChannels = technicalEgasPlatform.pvsAnalogBus;
-        ref action <'SM-01-TK'> :>> executionTasks = l1ControlTask;
+        ref action :>> detectionTasks = l1ControlTask;
+        ref action :>> reactionTasks = l1ControlTask;
+        ref :>> safetyChannels = technicalEgasPlatform.pvsAnalogBus;
+
         @SafetyMechanism {
+            smId = "PSM-01";
             kind = MechanismKind::plausibility;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L1;
             targetFaults = FaultModeKind::pvsChannelDeviation;
         }
 
-        #refinement dependency LSM01toPSM01
+        #refinement dependency PSM01RefinesLSM01
             from psm01_PedalPlausibilityLimpHome
             to lsm01_PedalPlausibilityLimpHome;
     }
 
     occurrence <'PSM-02'> psm02_TorqueMonitoringSafeState : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-02: L2 torque excess detection (l2MonitorTask) and safe-state reaction
+         * (l2ReactionOutputTask -> powerStage). Host MCU is excluded.
+         */
         ref :>> logicalSm = lsm02_TorqueMonitoringSafeState;
-        ref part <'SM-02-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.mcu, technicalEgasPlatform.powerStage,
-        );
-        ref <'SM-02-PT'> :>> physicalPorts = technicalEgasPlatform.engineSensorIn;
-        ref <'SM-02-CH'> :>> physicalChannels = (
+        ref action :>> detectionTasks = l2MonitorTask;
+        ref action :>> reactionTasks = l2ReactionOutputTask;
+        ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
+        ref :>> safetyChannels = (
             technicalEgasPlatform.pvsAnalogBus, technicalEgasPlatform.engineSensorBus,
             technicalEgasPlatform.mcuToPowerStageCtrl,
         );
-        ref action <'SM-02-TK'> :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask,);
+
         @SafetyMechanism {
+            smId = "PSM-02";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L2;
             targetFaults = FaultModeKind::torqueExcess;
         }
 
-        #refinement dependency LSM02toPSM02
+        #refinement dependency PSM02RefinesLSM02
             from psm02_TorqueMonitoringSafeState
             to lsm02_TorqueMonitoringSafeState;
     }
 
     occurrence <'PSM-03'> psm03_ThrottleActuatorIcoEscalation : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-03: TPS/actuator fault detection (l2MonitorTask via tpsAnalogBus) and
+         * irreversible ICO reaction (l2ReactionOutputTask -> l2IcoOut -> l2IcoLine ->
+         * powerStage). Host MCU and fault-originating throttleHw are excluded.
+         */
         ref :>> logicalSm = lsm03_ThrottleActuatorIcoEscalation;
-        ref part <'SM-03-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.throttleHw, technicalEgasPlatform.mcu,
-            technicalEgasPlatform.powerStage,
-        );
-        ref <'SM-03-PT'> :>> physicalPorts = technicalEgasPlatform.fuelInjectorOut;
-        ref <'SM-03-CH'> :>> physicalChannels = (
+        ref action :>> detectionTasks = l2MonitorTask;
+        ref action :>> reactionTasks = l2ReactionOutputTask;
+        ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
+        ref :>> safetyPorts = technicalEgasPlatform.mcu.l2IcoOut;
+        ref :>> safetyChannels = (
             technicalEgasPlatform.tpsAnalogBus, technicalEgasPlatform.l2IcoLine,
-            technicalEgasPlatform.powerStageToThrottle, technicalEgasPlatform.fuelInjectorDrive,
         );
-        ref action <'SM-03-TK'> :>> executionTasks = (l2MonitorTask, l2ReactionOutputTask,);
+
         @SafetyMechanism {
+            smId = "PSM-03";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L2;
             targetFaults = (
@@ -691,55 +766,65 @@ package EgasArch_Tv_Deployment {
             );
         }
 
-        #refinement dependency LSM03toPSM03
+        #refinement dependency PSM03RefinesLSM03
             from psm03_ThrottleActuatorIcoEscalation
             to lsm03_ThrottleActuatorIcoEscalation;
     }
 
     occurrence <'PSM-04'> psm04_ExternalAndInputProtection : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-04: External CAN torque-request CRC/alive/timeout check (vehicleCanBus +
+         * l2MonitorTask) and inhibition/safe-state reaction (l2ReactionOutputTask ->
+         * powerStage). Host MCU is excluded.
+         */
         ref :>> logicalSm = lsm04_ExternalAndInputProtection;
-        ref part <'SM-04-HW'> :>> hardwareNodes = technicalEgasPlatform.mcu;
-        ref <'SM-04-PT'> :>> physicalPorts = technicalEgasPlatform.vehicleCanIn;
-        ref <'SM-04-CH'> :>> physicalChannels = technicalEgasPlatform.vehicleCanBus;
-        ref action <'SM-04-TK'> :>> executionTasks = (
-            l1ControlTask, l2MonitorTask, l2ReactionOutputTask,
-        );
+        ref action :>> detectionTasks = l2MonitorTask;
+        ref action :>> reactionTasks = l2ReactionOutputTask;
+        ref part :>> safetyHwMechanisms = technicalEgasPlatform.powerStage;
+        ref :>> safetyChannels = technicalEgasPlatform.vehicleCanBus;
+
         @SafetyMechanism {
+            smId = "PSM-04";
             kind = MechanismKind::monitor;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L2;
             targetFaults = FaultModeKind::externalCanFault;
         }
 
-        #refinement dependency LSM04toPSM04
+        #refinement dependency PSM04RefinesLSM04
             from psm04_ExternalAndInputProtection
             to lsm04_ExternalAndInputProtection;
     }
 
     occurrence <'PSM-05'> psm05_L3ControllerMonitoringShutOff : PhysicalSafetyMechanismDeployment {
+        doc
+        /* SM-05: Independent L3 Q&A monitoring (l3Asic + l3QnaTask via spiQnaBus) and
+         * pure hardware shut-off reaction (hardwiredShutOffOut -> l3ShutOffLine ->
+         * powerStage), bypassing the faulty MCU entirely.
+         */
         ref :>> logicalSm = lsm05_L3ControllerMonitoringShutOff;
-        ref part <'SM-05-HW'> :>> hardwareNodes = (
-            technicalEgasPlatform.l3Asic, technicalEgasPlatform.mcu,
-            technicalEgasPlatform.powerStage,
+        ref action :>> detectionTasks = l3QnaTask;
+        ref part :>> safetyHwMechanisms = (
+            technicalEgasPlatform.l3Asic, technicalEgasPlatform.powerStage,
         );
-        ref <'SM-05-PT'> :>> physicalPorts = technicalEgasPlatform.fuelInjectorOut;
-        ref <'SM-05-CH'> :>> physicalChannels = (
+        ref :>> safetyPorts = technicalEgasPlatform.l3Asic.hardwiredShutOffOut;
+        ref :>> safetyChannels = (
             technicalEgasPlatform.spiQnaBus, technicalEgasPlatform.l3ShutOffLine,
-            technicalEgasPlatform.fuelInjectorDrive,
         );
-        ref action <'SM-05-TK'> :>> executionTasks = (l3QnaTask, l1ControlTask,);
+
         @SafetyMechanism {
+            smId = "PSM-05";
             kind = MechanismKind::questionAnswer;
             scope = SmScopeKind::endToEnd;
-            elementKind = SmElementKind::hwElement;
+            elementKind = SmElementKind::deploymentChain;
             abstractionLevel = SmAbstractionLevel::deployment;
             monitoringLevel = MonitoringLevel::L3;
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
 
-        #refinement dependency LSM05toPSM05
+        #refinement dependency PSM05RefinesLSM05
             from psm05_L3ControllerMonitoringShutOff
             to lsm05_L3ControllerMonitoringShutOff;
     }
@@ -808,9 +893,9 @@ package EgasArch_Tv_Scenarios {
     doc
     /* SPES 2020 Technical Viewpoint - End-to-End Safety Mechanism Operational Scenarios
      * (SM-01 ~ SM-05).
-     * Models concrete fault-injection timelines across TV hardware nodes, physical
-     * communication delays, and periodic execution tasks to compute worst-case
-     * FDTI, FRTI, and FTTI reaching the target SafeState.
+     * Models concrete Fault -> Detection -> Reaction -> SafeState timelines strictly
+     * aligned 1:1 with the active SM elements deployed in EgasArch_Tv_Deployment
+     * (PSM-01 ~ PSM-05) to compute worst-case FDTI, FRTI, and FTTI.
      * Directly serves:
      *   - EgasArch_Ver_Verification (executable PassIf verdict cases VER-SM01 ~ VER-SM05)
      *   - MathWorks Simulink Test (5 Fault Injection Test Sequences for SM-01 ~ SM-05).
@@ -825,7 +910,6 @@ package EgasArch_Tv_Scenarios {
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
     private import EgasArch_Ctx_Context::FullCutOff;
-    private import EgasArch_Lwb_Logical::logicalEgasWb;
     private import EgasArch_Tv_Hardware::*;
     private import EgasArch_Tv_Tasks::*;
     private import EgasArch_Tv_Deployment::*;
@@ -848,11 +932,12 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-01 Scenario: Pedal Sensor (PVS1/PVS2) Plausibility Fault -> TorqueLimited
+    // Active SM Elements (PSM-01): pvsAnalogBus, l1ControlTask (LC-01 -> LC-02)
     // =========================================================================
     action def <'SCN-SM01'> Sm01PedalFaultScenario :> SafetyMechanismScenario {
         doc
         /* SM-01 (FSR-01, SYSR-05, SYSR-06, SYSR-16):
-         * PVS1/PVS2 deviation (15% > 5%) -> FDTI = 61 ms, FRTI = 25 ms, FTTI = 86 ms <= 1000 ms.
+         * PVS1/PVS2 deviation (15% > 5%) -> FDTI = 61 ms, FRTI = 10 ms, FTTI = 71 ms <= 1000 ms.
          */
         ref :>> deployedSm = psm01_PedalPlausibilityLimpHome;
         ref :>> injectedFault = faultPvsDeviation;
@@ -880,15 +965,13 @@ package EgasArch_Tv_Scenarios {
         then action enforceLimpHomeSafeState {
             out entered : Boolean =
                 detectAndConfirmPedalFault.confirmed and deliveredTorque <= limpHomeTorqueLimit;
-            out frti : DurationQuantity =
-                l1ControlTask.period +
-                l2ReactionOutputTask.period +
-                technicalEgasPlatform.powerStage.shutOffSwitchingTime;
+            out frti : DurationQuantity = l1ControlTask.period;
         }
     }
 
     // =========================================================================
     // SM-02 Scenario: L2 Torque Excess -> TorqueLimited + Optical Warning
+    // Active SM Elements (PSM-02): pvsAnalogBus, l2MonitorTask -> l2ReactionOutputTask, powerStage
     // =========================================================================
     action def <'SCN-SM02'> Sm02TorqueExcessScenario :> SafetyMechanismScenario {
         doc
@@ -928,6 +1011,7 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-03 Scenario: Throttle Sensor / Actuator Fault -> FuelCutOff (ICO)
+    // Active SM Elements (PSM-03): tpsAnalogBus, l2MonitorTask -> l2ReactionOutputTask, l2IcoLine, powerStage
     // =========================================================================
     action def <'SCN-SM03'> Sm03ThrottleActuatorFaultScenario :> SafetyMechanismScenario {
         doc
@@ -971,6 +1055,7 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-04 Scenario: External Torque Request CAN Timeout/Corruption -> TorqueLimited
+    // Active SM Elements (PSM-04): vehicleCanBus, l2MonitorTask -> l2ReactionOutputTask, powerStage
     // =========================================================================
     action def <'SCN-SM04'> Sm04ExternalRequestFaultScenario :> SafetyMechanismScenario {
         doc
@@ -1009,6 +1094,7 @@ package EgasArch_Tv_Scenarios {
 
     // =========================================================================
     // SM-05 Scenario: L3 Q&A Integrity Failure -> Independent Latched FullCutOff
+    // Active SM Elements (PSM-05): l3Asic, l3QnaTask, spiQnaBus -> l3ShutOffLine, powerStage
     // =========================================================================
     action def <'SCN-SM05'> Sm05L3ShutOffScenario :> SafetyMechanismScenario {
         doc

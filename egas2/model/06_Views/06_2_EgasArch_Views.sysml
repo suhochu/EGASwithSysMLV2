@@ -7,7 +7,7 @@ package EgasArch_Views {
      * Stateflow integration, and SysML v2 Reasoner formal verification.
      */
     private import StandardViewDefinitions::*;
-    private import EgasArch_Common_Metadata::SafetyMechanism;
+    private import EgasArch_Common_Metadata::EgasItemSafetyMechanism;
     private import EgasArch_Viewpoints::*;
     private import SysideViews::*;
 
@@ -18,7 +18,7 @@ package EgasArch_Views {
         doc
         /* System boundary, stakeholders, and external actor interconnections (EGAS Fig 1). */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Ctx_Context::EgasContext::*;
+        expose EgasArch_Ctx_Context::egasContext::*;
         filter not (hastype SysML::ItemUsage);
     }
 
@@ -75,8 +75,8 @@ package EgasArch_Views {
         doc
         /* Functional Black-Box (UF-01~15) data flows with boundary bindings. */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Fbb_Function::EgasUserFunctions;
-        expose EgasArch_Fbb_Function::EgasUserFunctions::*;
+        expose EgasArch_Fbb_Function::egasUf;
+        expose EgasArch_Fbb_Function::egasUf::*;
         filter not (hastype SysML::ItemUsage);
     }
 
@@ -84,7 +84,7 @@ package EgasArch_Views {
         doc
         /* White-Box (FN-01~26) data flows. */
         satisfy vp01_spesArchitecture;
-        expose EgasArch_Fwb_Function::EgasUserFunctionsWb::**;
+        expose EgasArch_Fwb_Function::egasUfWb::**;
         filter not (hastype SysML::ItemUsage);
     }
 
@@ -126,7 +126,7 @@ package EgasArch_Views {
         expose EgasArch_Tv_Hardware::technicalEgasPlatform;
         expose EgasArch_Tv_Hardware::technicalEgasPlatform::*;
         filter not (hastype SysML::ItemUsage);
-        //  filter not (hastype SysML::AttributeUsage);
+        // filter not (hastype SysML::AttributeUsage);
     }
 
     // =========================================================================
@@ -184,7 +184,7 @@ package EgasArch_Views {
     // =========================================================================
     view <'VW-08'> safetyMechanismCatalogMatrix : GridView {
         doc
-        /* Filtered catalog of all 22 @SafetyMechanism-tagged elements across LV and TV:
+        /* Filtered catalog of all 22 @EgasItemSafetyMechanism-tagged elements across LV and TV:
          * LSM-01~05, SM-CH-01~04, SM-PT-01~02 (via recursive ::**), SM-HW-01~02,
          * SM-TK-01~04, and PSM-01~05.
          */
@@ -193,7 +193,7 @@ package EgasArch_Views {
         expose EgasArch_Tv_Hardware::**;
         expose EgasArch_Tv_Tasks::*;
         expose EgasArch_Tv_Deployment::*;
-        // filter @ SafetyMechanism;
+        // filter @ EgasItemSafetyMechanism;
     }
 
     view <'VW-09'> smDeploymentAllocationView : GeneralView {
