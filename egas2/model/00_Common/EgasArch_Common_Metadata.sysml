@@ -1,39 +1,21 @@
 package EgasArch_Common_Metadata {
     doc
-    /* EGAS project-specific and general architecture metadata.
-     * Domain-independent ISO 26262 metadata (`MitigatesFault`, `SafetyMechanism`)
-     * and DFA constructs (`<CCF> CommonCauseFailure`, `<FFI> FreedomFromInterference`)
-     * are provided by `FunctionalSafetySemanticLibrary`.
+    /* Project-specific metadata specialization for the gasoline E-Gas item.
+     * Reusable metadata definitions have been migrated to the 4 Semantic Libraries:
+     *   - `SystemArchitectureSemanticLibrary::Traceability`: `SourceRef`, `ArchitecturalDecision`
+     *   - `SPES2020SemanticLibrary`: `GoalData`, `AbstractionLayer`, `GoalConflict`, `GoalContribution`
+     *   - `FunctionalSafetySemanticLibrary`: `SafetyMechanism`, `MitigatesFault`, `<CCF>`, `<FFI>`
+     *   - `EgasSemanticLibrary::SafetyMechanisms`: `EgasSafetyMechanism` (`monitoringLevel`, `egasCategory`)
      */
-    private import ScalarValues::*;
-    private import FunctionalSafetySemanticLibrary::ArchitectureAndAnalysis::SafetyMechanism;
-    private import EgasArch_Common_Enums::GoalKind;
-    private import EgasArch_Common_Enums::GoalRefinementKind;
-    private import EgasArch_Common_Enums::MonitoringLevel;
+    private import EgasSemanticLibrary::SafetyMechanisms::EgasSafetyMechanism;
     private import EgasArch_Common_Enums::FaultModeKind;
 
-    metadata def SourceRef {
-        attribute document : String;
-        attribute itemId : String [0..*];
-        attribute page : Integer [0..1];
-    }
-
-    metadata def GoalData {
-        attribute kind : GoalKind;
-        attribute refinement : GoalRefinementKind [0..1];
-    }
-
-    metadata def AbstractionLayer {
-        attribute layer : Integer;
-    }
-
-    // EGAS-Specific Specialization of ISO 26262 SafetyMechanism
-    metadata def EgasSafetyMechanism :> SafetyMechanism {
+    metadata def EgasItemSafetyMechanism :> EgasSafetyMechanism {
         doc
-        /* EGAS-specific specialization of ISO 26262 `SafetyMechanism` adding
-         * EGAS 3-level monitoring (`monitoringLevel`) and strongly-typed `targetFaults`.
+        /* Gasoline E-Gas item specialization of `EgasSafetyMechanism` binding
+         * strongly-typed project fault modes (`FaultModeKind`) for reasoner-checked
+         * safety mechanism coverage across LV/TV.
          */
-        attribute monitoringLevel : MonitoringLevel;
         attribute targetFaults : FaultModeKind [1..*];
     }
 } // package EgasArch_Common_Metadata

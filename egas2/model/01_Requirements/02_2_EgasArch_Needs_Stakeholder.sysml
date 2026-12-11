@@ -1,16 +1,7 @@
 package EgasArch_Needs_Stakeholder {
-    enum def StakeholderPriorityKind {
-        enum Critical;
-        enum High;
-        enum Medium;
-        enum Low;
-    }
+    private import SystemArchitectureSemanticLibrary::StakeholdersAndObjectives::*;
 
-    part def EgasStakeholder {
-        attribute priority : StakeholderPriorityKind;
-    }
-
-    part def Driver :> EgasStakeholder {
+    part def Driver :> Stakeholder {
         private import EgasArch_Ctx_Context::*;
         doc
         /* 운전자: 가속, 제동, 크루즈 컨트롤을 직접 조작한다. */
@@ -19,13 +10,13 @@ package EgasArch_Needs_Stakeholder {
         port P_brakeActuation : ~DriverBrakeActuationPort;
     }
 
-    part def SafetyRegulator :> EgasStakeholder {
+    part def SafetyRegulator :> Stakeholder {
         doc
         /* 안전 규제 기관: 기능 안전 규격 준수와 결함 시 페일세이프 전환의 신뢰성을 본다. */
         :>> priority = StakeholderPriorityKind::Critical;
     }
 
-    part def PlatformEngineer :> EgasStakeholder {
+    part def PlatformEngineer :> Stakeholder {
         doc
         /* 플랫폼 엔지니어·시스템 아키텍트: 다중 토크 요구를 중재하는 아키텍처를 책임진다. */
         :>> priority = StakeholderPriorityKind::High;

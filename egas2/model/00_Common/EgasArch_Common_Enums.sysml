@@ -1,20 +1,15 @@
 package EgasArch_Common_Enums {
     doc
-    /* EGAS project-specific and general system engineering enumerations.
-     * Domain-independent ISO 26262 enumerations (`AsilLevel`, `SeverityClass`,
-     * `ExposureClass`, `ControllabilityClass`, `FaultClass`, `DefectState`,
-     * `ReactionKind`, `SafetyRequirementLevel`, `AsilOrigin`, `MechanismKind`,
-     * `SmScopeKind`, `SmElementKind`, `SmAbstractionLevel`) are provided by
-     * `FunctionalSafetySemanticLibrary::Types`.
+    /* Gasoline/Torque-item-specific enumerations for the EGAS project.
+     * Reusable enumerations have been migrated to the 4 Semantic Libraries:
+     *   - `FunctionalSafetySemanticLibrary::Types`: ISO 26262 enumerations (`AsilLevel`, etc.)
+     *   - `SPES2020SemanticLibrary::RequirementsViewpoint`: `GoalKind`, `GoalRefinementKind`, `ScenarioKind`
+     *   - `EgasSemanticLibrary::MonitoringLevels`: `MonitoringLevel` (L1, L2, L3)
      */
 
-    enum def MonitoringLevel {
-        enum L1;
-        enum L2;
-        enum L3;
-    }
-
     enum def FaultModeKind {
+        doc
+        /* Project-specific fault modes for the gasoline E-Gas item (PVS/TPS/Throttle/Torque/CAN/MCU). */
         enum pvsChannelDeviation;
         enum tpsPlausibilityDrift;
         enum throttleActuatorStuck;
@@ -23,23 +18,9 @@ package EgasArch_Common_Enums {
         enum controllerIntegrityFault;
     }
 
-    enum def GoalKind {
-        enum hard;
-        enum soft;
-    }
-
-    enum def GoalRefinementKind {
-        enum AND;
-        enum OR;
-    }
-
-    enum def ScenarioKind {
-        enum main;
-        enum alternative;
-        enum exception;
-    }
-
     enum def InterventionKind {
+        doc
+        /* External torque intervention mode on the engine torque arbitration interface. */
         enum absolute;
         enum relative;
     }

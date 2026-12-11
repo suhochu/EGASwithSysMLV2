@@ -1,12 +1,9 @@
 package EgasArch_Needs_Concern {
-    private import EgasArch_Common_Metadata::*;
+    private import SPES2020SemanticLibrary::RequirementsViewpoint::*;
     private import EgasArch_Obj_Objective::*;
     private import EgasArch_Needs_Stakeholder::*;
     private import EgasArch_Ctx_Context::egasContext;
     private import RequirementDerivation::*;
-
-    metadata def GoalConflict;
-    metadata def GoalContribution;
 
     // hard concerns refine SafeTorqueObjective, soft concerns refine ResponsiveTorqueObjective
     concern <'Concern-01'> unintendedAccelerationConcern {

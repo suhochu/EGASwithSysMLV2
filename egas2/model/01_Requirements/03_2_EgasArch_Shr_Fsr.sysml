@@ -2,9 +2,8 @@ package EgasArch_Shr_Fsr {
     private import RequirementDerivation::*;
     private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Enums::GoalKind;
-    private import EgasArch_Common_Metadata::GoalData;
-    private import EgasArch_Common_Metadata::SourceRef;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
+    private import SPES2020SemanticLibrary::RequirementsViewpoint::*;
     private import EgasArch_Common_Catalog_RequirementTargets::limpHomeTorqueLimit;
     private import EgasArch_Safety_Goal::*;
     private import EgasArch_Beh_Behavior::*;

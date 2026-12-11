@@ -1,6 +1,6 @@
 package EgasArch_Common_Catalog_RequirementTargets {
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Metadata::*;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import SI::*;
 
     attribute steadyStateTrackingLimit : PercentQuantity = 5.0 as PercentQuantity {

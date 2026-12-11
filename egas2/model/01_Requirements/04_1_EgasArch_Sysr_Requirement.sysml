@@ -1,12 +1,11 @@
 package EgasArch_Sysr_Requirement {
     private import RequirementDerivation::*;
     private import ModelingMetadata::*;
-    private import Metaobjects::SemanticMetadata;
-    private import SysML::*;
     private import ScalarValues::*;
     private import FunctionalSafetySemanticLibrary::*;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
+    private import SystemArchitectureSemanticLibrary::Requirements::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Metadata::SourceRef;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
     private import EgasArch_Common_Catalog_RequirementTargets::*;
     private import EgasArch_Common_Catalog_EgasStandard::*;
@@ -16,38 +15,8 @@ package EgasArch_Sysr_Requirement {
     private import EgasArch_Beh_Behavior::*;
     private import EgasArch_Scn_Scenario::*;
 
-    // =========================================================================
-    // Nominal System Requirement Semantic Metadata (#syr)
-    // =========================================================================
-    abstract requirement def SystemRequirement;
-    abstract requirement systemRequirement : SystemRequirement [*];
-    metadata def <syr> SystemRequirementMetadata :> SemanticMetadata {
-        :> annotatedElement : SysML::RequirementUsage;
-        :>> baseType = systemRequirement meta SysML::Usage;
-    }
-
-    // =========================================================================
-    // Reusable Formal Requirement Templates
-    // (Pattern: Sensmetry Advent of SysML v2 Lesson 23 - assume/require + templates)
-    // =========================================================================
-    requirement def ResponseTimeRequirementTemplate :> SystemRequirement {
-        doc
-        /* Template: under {preconditionActive}, {measuredResponseTime} shall not
-         * exceed {maxResponseTime}.
-         */
-        attribute preconditionActive : Boolean;
-        attribute measuredResponseTime : DurationQuantity;
-        attribute maxResponseTime : DurationQuantity;
-
-        assume constraint {
-            preconditionActive
-        }
-        require constraint {
-            measuredResponseTime <= maxResponseTime
-        }
-    }
-
-    // FttiSafetyReactionRequirementTemplate is imported from FunctionalSafetySemanticLibrary::TimingAndTemplates
+    // #syr and ResponseTimeRequirementTemplate are imported from SystemArchitectureSemanticLibrary::Requirements
+    // #tsr and FttiSafetyReactionRequirementTemplate are imported from FunctionalSafetySemanticLibrary
 
     // =========================================================================
     // Technical Safety Requirements (TSR Usages) - Derived from FSR-01 ~ FSR-07

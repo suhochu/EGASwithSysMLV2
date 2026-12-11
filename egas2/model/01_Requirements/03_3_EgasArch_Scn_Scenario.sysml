@@ -3,6 +3,7 @@ package EgasArch_Scn_Scenario {
     private import Occurrences::Occurrence;
     private import Time::TimeOf;
     private import FunctionalSafetySemanticLibrary::*;
+    private import SystemArchitectureSemanticLibrary::ScenariosAndContracts::*;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Common_Catalog_SafetyTargets::*;
@@ -15,21 +16,9 @@ package EgasArch_Scn_Scenario {
     private import EgasArch_Common_Calc::*;
     private import SI::*;
 
-    // -------------------------------------------------------------------------
-    // Constraint Definitions (General Pre/Post/Invariant; FDTI/FRTI/FTTI from library)
-    // -------------------------------------------------------------------------
-    constraint def Precondition;
-    constraint def Postcondition;
-    constraint def Invariant;
-
-    // -------------------------------------------------------------------------
-    // Use Case Templates (Pure Black-Box System Level)
-    // -------------------------------------------------------------------------
-    use case def <NominalUC> NominalUseCase {
-        doc
-        /* Template for nominal black-box operational capabilities of the EGAS system. */
-        subject egasSystem :> egasContext.egas;
-    }
+    // Precondition, Postcondition, Invariant, and #nominalUC are imported from
+    // SystemArchitectureSemanticLibrary::ScenariosAndContracts;
+    // FDTI/FRTI/FTTI constraints and #safeUC are imported from FunctionalSafetySemanticLibrary.
 
     // -------------------------------------------------------------------------
     // UC_Common: Safe State Transition & Driver Warning (FRTI Scope)
@@ -111,8 +100,8 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
     // -------------------------------------------------------------------------
-    use case <UC1> deliverDriverTorque : NominalUseCase {
-        subject :>> egasSystem;
+    #nominalUC use case <UC1> deliverDriverTorque {
+        subject egasSystem :> egasContext.egas;
         actor driver : Driver;
         actor engine :> egasContext.engine;
         actor fuelSystem :> egasContext.fuelSystem;
@@ -165,8 +154,8 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
     // -------------------------------------------------------------------------
-    use case <UC2> overrideTorqueOnBrake : NominalUseCase {
-        subject :>> egasSystem;
+    #nominalUC use case <UC2> overrideTorqueOnBrake {
+        subject egasSystem :> egasContext.egas;
         actor driver : Driver;
         actor ccLever :> egasContext.ccLever [0..1];
         actor brake :> egasContext.brake;
@@ -230,8 +219,8 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
     // -------------------------------------------------------------------------
-    use case <UC3> handleExternalTorqueIntervention : NominalUseCase {
-        subject :>> egasSystem;
+    #nominalUC use case <UC3> handleExternalTorqueIntervention {
+        subject egasSystem :> egasContext.egas;
         actor externalEcu :> egasContext.externalEcu;
         actor engine :> egasContext.engine;
         actor fuelSystem :> egasContext.fuelSystem;

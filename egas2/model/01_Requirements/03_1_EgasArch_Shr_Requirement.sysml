@@ -1,19 +1,13 @@
 package EgasArch_Shr_Requirement {
     private import RequirementDerivation::*;
-    private import EgasArch_Common_Metadata::*;
-    private import EgasArch_Common_Enums::*;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
+    private import SystemArchitectureSemanticLibrary::Requirements::*;
+    private import SPES2020SemanticLibrary::RequirementsViewpoint::*;
     private import EgasArch_Needs_Concern::*;
     private import EgasArch_Ctx_Context::*;
-    private import Metaobjects::SemanticMetadata;
-    private import SysML::*;
 
-    // Nominal & Process Stakeholder Requirements (Functional Safety Requirements are separated in EgasArch_Shr_Fsr)
-    abstract requirement def StakeholderRequirement;
-    abstract requirement stakeholdersRequirement : StakeholderRequirement [*];
-    metadata def <shr> StakeholderRequirementMetadata :> SemanticMetadata {
-        :> annotatedElement : SysML::RequirementUsage;
-        :>> baseType = stakeholdersRequirement meta SysML::Usage;
-    }
+    // Nominal & Process Stakeholder Requirements (#shr from SystemArchitectureSemanticLibrary;
+    // Functional Safety Requirements are separated in EgasArch_Shr_Fsr)
 
     #shr requirement <'Shr-01'> SteadyStatePrecisionRequirement {
         doc

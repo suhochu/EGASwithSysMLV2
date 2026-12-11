@@ -1,7 +1,7 @@
 package EgasArch_Safety_Goal {
     private import RequirementDerivation::*;
     private import FunctionalSafetySemanticLibrary::*;
-    private import EgasArch_Common_Metadata::SourceRef;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import EgasArch_Common_Units::*;
     private import EgasArch_Ctx_Context::*;
     private import EgasArch_Needs_Concern::*;

@@ -3,8 +3,8 @@ package EgasArch_Sysr_L2Monitor {
     private import ScalarValues::*;
     private import FunctionalSafetySemanticLibrary::*;
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Metadata::AbstractionLayer;
-    private import EgasArch_Common_Metadata::SourceRef;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
+    private import SPES2020SemanticLibrary::EngineeringMatrix::AbstractionLayer;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
     private import EgasArch_Ctx_Context::egasContext;
     private import EgasArch_Ctx_Context::TorqueLimited;

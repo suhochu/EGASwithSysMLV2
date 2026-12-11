@@ -1,10 +1,10 @@
 package EgasArch_Common_Catalog_SafetyTargets {
     private import EgasArch_Common_Units::*;
     private import FunctionalSafetySemanticLibrary::*;
-    private import EgasArch_Common_Metadata::*;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import SI::*;
-    private import EgasArch_Common_Catalog_EgasStandard::torqueMonitorDetectionReactionBenchmark;
     private import ScalarValues::Integer;
+    private import EgasArch_Common_Catalog_EgasStandard::torqueMonitorDetectionReactionBenchmark;
     private import EgasArch_Common_Catalog_EgasStandard::qnaCycleMax;
 
     attribute sg01Asil : AsilLevel = AsilLevel::B {

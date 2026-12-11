@@ -7,7 +7,7 @@ package EgasArch_Common_Faults {
      */
     private import ScalarValues::*;
     private import FunctionalSafetySemanticLibrary::*;
-    private import EgasArch_Common_Metadata::SourceRef;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import EgasArch_Safety_Goal::sg01;
 
     // =========================================================================

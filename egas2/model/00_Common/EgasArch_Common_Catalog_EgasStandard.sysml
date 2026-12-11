@@ -1,6 +1,6 @@
 package EgasArch_Common_Catalog_EgasStandard {
     private import EgasArch_Common_Units::*;
-    private import EgasArch_Common_Metadata::*;
+    private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import ScalarValues::*;
     private import SI::*;
 

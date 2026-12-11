@@ -1,7 +1,9 @@
 package EgasArch_Common_Signals {
     doc
-    /* EGAS 시스템 경계 신호, 내부 3대 서브시스템(Pedal/ECU/ThrottleValve) 간 신호, ECU 내부 신호를 정의한다. 
+    /* EGAS 시스템 경계 신호, 내부 3대 서브시스템(Pedal/ECU/ThrottleValve) 간 신호, ECU 내부 신호를 정의한다.
      * 수치 한계와 시간 값은 두지 않는다.
+     * 참고: 범용 EGAS Level 3 Q&A 신호(`QnaQuestion`, `QnaAnswer`) 및 포트는
+     * `EgasSemanticLibrary::ControllerMonitoring`에서 제공한다.
      */
     private import ISQ::*;
     private import ScalarValues::*;
@@ -28,6 +30,7 @@ package EgasArch_Common_Signals {
         attribute cancelRequested : Boolean;
         attribute targetSpeed : SpeedQuantity [0..1];
     }
+
     item def BrakePedalPosition {
         doc
         /* Brake -> ECU (EGAS_e38 SS/BTS redundant brake signals, EGAS_e198, 11.1.5) */
@@ -35,6 +38,7 @@ package EgasArch_Common_Signals {
         attribute stopLightSwitchActive : Boolean;
         attribute brakeTestSwitchActive : Boolean;
     }
+
     item def EngineSensorData {
         doc
         /* Engine (Add. Sensors/Components) -> ECU (EGAS_e137~e138, e228~e229) */
@@ -50,16 +54,19 @@ package EgasArch_Common_Signals {
         attribute aliveCounter : Integer;
         attribute checksum : Integer;
     }
+
     item def IntakeAirFlow {
         doc
         /* ThrottleValve -> Engine (air path) */
         attribute massFlow : MassFlowRateQuantity;
     }
+
     item def FuelIgnitionCommand {
         doc
         /* ECU -> Fuel Injection & Ignition System */
         attribute injectionPulseWidth : DurationQuantity;
     }
+
     item def DashboardWarning {
         doc
         /* ECU -> Dashboard HMI (EGAS_e52 optical driver warning) */
@@ -81,12 +88,14 @@ package EgasArch_Common_Signals {
         attribute pvs1Percentage : PercentQuantity;
         attribute pvs2Percentage : PercentQuantity;
     }
+
     item def ThrottleControlCommand {
         doc
         /* ECU -> ThrottleValve: target angle & power-stage enable (11.1.2 throttle actuator currentless) */
         attribute targetAngle : PercentQuantity;
         attribute powerStageEnabled : Boolean;
     }
+
     item def ThrottlePositionFeedback {
         doc
         /* ThrottleValve -> ECU: redundant channels TPS1 and TPS2 (SReq-02, 10.1.2.1) */
@@ -100,6 +109,7 @@ package EgasArch_Common_Signals {
         /* Internal absolute torque demand (differs from relative TorqueInterventionRequest at boundary) */
         attribute requestedTorque : TorqueQuantity;
     }
+
     item def TorqueExcessFlag {
         doc
         /* L2: result of permissible vs. actual torque comparison */
@@ -107,32 +117,37 @@ package EgasArch_Common_Signals {
     }
 
     item def TorqueMonitorStatus {
-    doc
-    /* L2: observable torque monitoring snapshot (permissible vs. actual torque & excess flag) */
-    attribute permissibleTorque : TorqueQuantity;
-    attribute actualTorque : TorqueQuantity;
-    attribute excessDetected : Boolean;
-}
+        doc
+        /* L2: observable torque monitoring snapshot (permissible vs. actual torque & excess flag) */
+        attribute permissibleTorque : TorqueQuantity;
+        attribute actualTorque : TorqueQuantity;
+        attribute excessDetected : Boolean;
+    }
+
     item def SafeStateRequest {
         doc
         /* L2: confirmed torque excess or sensor/actuator fault requesting safe state */
         attribute requested : Boolean;
     }
+
     item def PedalFaultStatus {
         doc
         /* L1/L2: confirmed fault of pedal value sensor channels (FSR-03) */
         attribute faultConfirmed : Boolean;
     }
+
     item def ThrottleFaultStatus {
         doc
         /* L1/L2: confirmed fault of throttle position sensor or actuator (FSR-03, FSR-05) */
         attribute faultConfirmed : Boolean;
     }
+
     item def ExternalRequestFaultStatus {
         doc
         /* L1/L2: faulty/missing external torque request (FSR-04) */
         attribute faultConfirmed : Boolean;
     }
+
     item def BrakeCruiseFaultStatus {
         doc
         /* L1/L2: confirmed fault of the brake switch or cruise control lever sensor, with
@@ -141,6 +156,7 @@ package EgasArch_Common_Signals {
         attribute faultConfirmed : Boolean;
         attribute cruiseControlSwitchedOff : Boolean;
     }
+
     item def PowerProgrammingFaultStatus {
         doc
         /* L2/L3: confirmed programming (ROM/program-flow) integrity or power-supply fault,
@@ -150,6 +166,7 @@ package EgasArch_Common_Signals {
         attribute faultConfirmed : Boolean;
         attribute bootBlockOrShutoffActive : Boolean;
     }
+
     item def StartupSelfTestStatus {
         doc
         /* L3: pre-start self-test result gating engine start permission: the shutdown-path
@@ -160,22 +177,14 @@ package EgasArch_Common_Signals {
         attribute romIntegrityTestPassed : Boolean;
         attribute engineStartPermitted : Boolean;
     }
+
     item def InjectionCutOffRequest {
         doc
         /* L1/L2: Injection Cut Off request (EGAS_e34, FuelCutOff stage) */
         attribute icoRequested : Boolean;
         attribute irreversible : Boolean;
     }
-    item def QnaQuestion {
-        doc
-        /* L3: Q&A question from independent monitoring module (L3_MM) to function controller (L3_SW) */
-        attribute questionId : Integer;
-    }
-    item def QnaAnswer {
-        doc
-        /* L3: Q&A answer from function controller (L3_SW) to monitoring module (L3_MM) */
-        attribute answerId : Integer;
-    }
+
     item def ShutOffRequest {
         doc
         /* L3/L2: power output stage shutoff / engine stop request (FullCutOff stage) */
