@@ -1,9 +1,22 @@
 package EgasArch_Lwb_Behavior {
     doc
-    /* SPES 2020 Logical Viewpoint - Leaf Component State Machines (Section 6.6 Step 4).
-     * Separates stateful total-behavior definitions for key leaf logical components
-     * (LC-04 l2Reaction, LC-05 l2Output, LC-06 l3Monitor, and Layer-1 SUD excessJudgeUnit)
-     * into a dedicated package imported by EgasArch_Lwb_Logical and EgasArch_Lwb_L2Monitor.
+    /* What: SPES 2020 Logical Viewpoint — Leaf Component State Machines (Section 6.6 Step 4),
+     *       defining total behavioral state machines for `LC-04` (`SM-LC04`), `LC-05` (`SM-LC05`),
+     *       `LC-06` (`SM-LC06`), and Layer-1 SUD `excessJudgeUnit` (`SM-SUD02`).
+     * Why: Decouples stateful escalation, latching, error-counting, and debounce-timer behavior
+     *      from structural logical packages so both human reviewers and formal state-machine
+     *      reasoners / Simulink Stateflow generators can verify monotonic safety transitions cleanly.
+     * Traceability:
+     *   - Upstream: Realizes system-level `EgasArch_Beh_Behavior::EgasBehavior` and enforces
+     *               catalog thresholds (`l3WrongAnswerThreshold`, `sudConfirmationTime`) from
+     *               `EgasArch_Common_Catalog_SafetyTargets` and signals from `EgasArch_Common_Signals`.
+     *   - Downstream: Exhibited by `LC-04`, `LC-05`, `LC-06` in `EgasArch_Lwb_Logical` and by
+     *                 `excessJudgeUnit` in `EgasArch_Lwb_L2Monitor`; verified in `EgasArch_Verification`.
+     * Tooling: Formal `accept ... if ... then` transitions and `accept after sudConfirmationTime`
+     *          support automated state-reachability, monotonic-escalation checking, and Stateflow translation.
+     * Limitations: Does not model continuous-time actuator dynamics or fault-counter decrement
+     *              arithmetic inside `SM-LC06` transition effects (guard expressions check counter
+     *              boundaries only).
      */
     private import ScalarValues::Integer;
     private import EgasSemanticLibrary::ControllerMonitoring::QnaAnswer;
@@ -20,8 +33,12 @@ package EgasArch_Lwb_Behavior {
 
     state def <'SM-LC04'> L2ReactionStateMachine {
         doc
-        /* Escalation state machine of l2Reaction (SYSR-03, SYSR-21):
-         * normalPassThrough -> stage1TorqueLimited -> stage2FuelCutOff (ICO).
+        /* What: Monotonic safe-state escalation state machine for `LC-04` (`l2Reaction`):
+         *       `normalPassThrough` -> `stage1TorqueLimited` -> `stage2FuelCutOff` (ICO).
+         * Role: Enforces `SYSR-03` and `SYSR-21` by latching Level 2 safe states until the next
+         *       ignition cycle (`IgnitionOnEvent`) and permitting escalation only upward to ICO.
+         * Limitations: Abstracts optical driver-warning output timing and does not handle Stage 3
+         *              hardware shut-off (handled in `SM-LC05`).
          */
         entry;
         then normalPassThrough;
@@ -59,8 +76,12 @@ package EgasArch_Lwb_Behavior {
 
     state def <'SM-LC05'> L2OutputStateMachine {
         doc
-        /* Output-stage actuation and latched shut-off state machine of l2Output
-         * (SYSR-04, SYSR-19, SYSR-21; latch release only on next driving cycle).
+        /* What: Output-stage actuation and latched shut-off state machine for `LC-05` (`l2Output`),
+         *       spanning `activeOutput`, `injectionCutOff`, `latchedShutOff`, and `ignitionOffStopped`.
+         * Role: Enforces `SYSR-04`, `SYSR-19`, and `SYSR-21` by allowing immediate escalation from
+         *       `activeOutput` or `injectionCutOff` into `latchedShutOff`, releasing only on `IgnitionOnEvent`.
+         * Limitations: Does not model direct transition from `injectionCutOff` to `ignitionOffStopped`
+         *              or hardware power-stage de-energization settling time.
          */
         entry;
         then activeOutput;
@@ -93,9 +114,13 @@ package EgasArch_Lwb_Behavior {
 
     state def <'SM-LC06'> L3MonitorStateMachine {
         doc
-        /* Independent L3 controller monitoring state machine (SYSR-04, SYSR-20):
-         * tracks Q&A wrong answers against l3WrongAnswerThreshold and latches shut-off
-         * on threshold violation or controller power/programming integrity fault.
+        /* What: Independent Level 3 controller monitoring state machine for `LC-06` (`l3Monitor`),
+         *       tracking `wrongAnswerCount` against `l3WrongAnswerThreshold` and latching
+         *       `shutOffLatched` on threshold breach or `ControllerFaultEvent`.
+         * Role: Realizes `SYSR-04` and `SYSR-20` Q&A error-counting and hardware-independent
+         *       power-stage shut-off latching with reset only on next `IgnitionOnEvent`.
+         * Limitations: Models threshold guards declaratively without explicit counter increment/
+         *              decrement action effects on transitions; Q&A cycle timer is omitted.
          */
         attribute wrongAnswerCount : Integer = 0;
 
@@ -133,8 +158,13 @@ package EgasArch_Lwb_Behavior {
 
     state def <'SM-SUD02'> ExcessJudgeStateMachine {
         doc
-        /* Debounce confirmation state machine for excessJudgeUnit (SUD-L2-02, FN-04):
-         * confirms torque excess only when it persists for sudConfirmationTime (100 ms).
+        /* What: Debounce confirmation state machine for Layer-1 SUD `excessJudgeUnit` (`SUD-L2-02`,
+         *       `FN-04`), transitioning from `normalMonitoring` -> `excessPending` -> `excessConfirmed`
+         *       only if torque excess persists continuously for `sudConfirmationTime` (100 ms).
+         * Role: Filters transient torque spikes via `clearTransientExcess` while latching
+         *       `excessConfirmed` until the next ignition cycle (`IgnitionOnEvent`).
+         * Limitations: Uses a fixed continuous-persistence timer (`after sudConfirmationTime`)
+         *              rather than an integrator/up-down fault counter.
          */
         entry;
         then normalMonitoring;

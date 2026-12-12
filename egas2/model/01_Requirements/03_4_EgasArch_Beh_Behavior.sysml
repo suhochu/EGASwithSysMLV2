@@ -1,4 +1,23 @@
 package EgasArch_Beh_Behavior {
+    doc
+    /* What: System-level black-box behavioral specification of the EGAS system, defining
+     *       observable boundary events, black-box action definitions, the EgasBehavior
+     *       mode/safe-state machine, and refinement links back to SHRs and FSRs.
+     * Why: Establishes an unambiguous, solution-neutral behavioral contract for nominal
+     *      propulsion modes and monotonic safe-state escalation (TorqueLimited -> FuelCutOff
+     *      -> FullCutOff) prior to functional and logical decomposition.
+     * Traceability:
+     *   - Upstream: Refines EgasArch_Shr_Requirement (Shr-01..03, Shr-05) and EgasArch_Shr_Fsr
+     *               (FSR-01..07) via #refinement dependencies; uses signals from EgasArch_Common_Signals
+     *               and state definitions from EgasArch_Ctx_Context.
+     *   - Downstream: Exhibited by egasContext.egas (02_4), queried via isInState() in
+     *                 EgasArch_Scn_Scenario (03_3), refined into EgasArch_Sysr_Requirement (04_1),
+     *                 and realized by EgasArch_LwB_Logical_Behavior (03_Logical/04).
+     * Tooling: Formal state machine and typed occurrence/action definitions enable state-reachability
+     *          reasoning, Simulink Stateflow mapping, and requirement-to-behavior coverage audits.
+     * Limitations: Represents black-box observable mode transitions only; internal debounce timers,
+     *              control-loop sample periods, and Level 1/2/3 software partitioning are abstracted.
+     */
     private import ScalarValues::*;
     private import SI::*;
     private import ModelingMetadata::*;
@@ -12,38 +31,66 @@ package EgasArch_Beh_Behavior {
     // System-Level Observable Events
     occurrence def IgnitionOnEvent {
         doc
-        /* Terminal 15 (ignition) switched on; system enters normalDriving. */
+        /* What: Observable Terminal 15 (ignition) switch-on event.
+         * Role: Triggers transition from off to normalDriving in EgasBehavior.
+         * Limitations: Abstracts power-on self-test (POST) and pre-drive readiness checks.
+         */
     }
     occurrence def IgnitionOffEvent {
         doc
-        /* Terminal 15 (ignition) switched off; independent safe engine stop (FSR-06). */
+        /* What: Observable Terminal 15 (ignition) switch-off event (FSR-06).
+         * Role: Triggers independent safe engine stop from normalDriving or safeState into off.
+         * Limitations: Does not model ECU after-run (NVRAM persistence) timing after engine stop.
+         */
     }
     occurrence def UnintendedAccelerationEvent {
         doc
-        /* Observable onset of impermissible driving torque or unintended vehicle acceleration (EGAS SReq-06). */
+        /* What: Observable onset of impermissible driving torque or unintended acceleration (EGAS SReq-06).
+         * Role: Triggers transition from normalDriving into safeState.torqueLimited.
+         * Limitations: Abstracts the underlying Level 2 torque comparison and debounce confirmation.
+         */
     }
     occurrence def SensorOrActuatorFaultEvent {
         doc
-        /* Confirmed fault of accelerator pedal, throttle valve, brake sensor, or actuator (EGAS SReq-01~03, 05). */
+        /* What: Confirmed fault of accelerator pedal, throttle valve, brake sensor, or actuator (EGAS SReq-01~03, 05).
+         * Role: Carries cutOffRequired flag to select Stage 1 (torqueLimited) vs. Stage 2 (fuelCutOff)
+         *       entry or escalation in EgasBehavior.
+         * Limitations: Aggregates heterogeneous sensor and actuator fault classes into a single
+         *              black-box event; specific fault codes are modeled in EgasArch_Common_Faults.
+         */
         attribute cutOffRequired : Boolean;
     }
     occurrence def ExternalRequestFaultEvent {
         doc
-        /* Faulty, corrupted, or missing torque-increasing request from an external ECU (EGAS SReq-04). */
+        /* What: Faulty, corrupted, or missing torque-increasing request from an external ECU (EGAS SReq-04).
+         * Role: Triggers RejectFaultyExternalRequest and transition from normalDriving to safeState.torqueLimited.
+         * Limitations: Does not distinguish CRC, alive-counter, or timeout root causes at this layer.
+         */
     }
     occurrence def ControllerFaultEvent {
         doc
-        /* Confirmed integrity fault of the engine function controller (EGAS SReq-07). */
+        /* What: Confirmed integrity fault of the engine function controller (EGAS SReq-07).
+         * Role: Triggers immediate entry or escalation into safeState.fullCutOff from normalDriving,
+         *       torqueLimited, or fuelCutOff.
+         * Limitations: Abstracts Level 3 Q&A error-counter and watchdog window details (deferred to SYSR-04).
+         */
     }
     occurrence def InterventionReleasedEvent {
         doc
-        /* External torque reduction request or brake override is released. */
+        /* What: Observable release of an active external torque reduction or brake override condition.
+         * Role: Returns EgasBehavior from externalIntervention or brakeOverride back to driverDemand.
+         * Limitations: Assumes no concurrent safety fault is active; ramp-out comfort shaping is omitted.
+         */
     }
 
     // Externally Observable Black-Box Actions
     action def DeliverRequestedPropulsion {
         doc
-        /* Delivers air and fuel/ignition commands matching the driver's pedal actuation. */
+        /* What: Black-box propulsion action converting driver pedal actuation and engine sensor
+         *       feedback into air flow, fuel/ignition commands, and observable tracking error.
+         * Role: Executed continuously in normalDriving.driverDemand; refines Shr-01 and Shr-03.
+         * Limitations: Abstracts internal air-path/fuel-path control laws and closed-loop dynamics.
+         */
         in driverActuation : DriverPedalActuation;
         in engineSensor : EngineSensorData;
         out airFlow : IntakeAirFlow;
@@ -53,7 +100,11 @@ package EgasArch_Beh_Behavior {
 
     action def DetectAndConfirmFault {
         doc
-        /* Detects and confirms sensor, actuator, torque-excess, or controller faults (FDTI scope; FSR-01~03, 05~07). */
+        /* What: Black-box fault detection and confirmation action across pedal, engine, brake,
+         *       and cruise control inputs (FDTI scope; FSR-01~03, 05~07).
+         * Role: Captures observable fault-confirmation capability refining detection-oriented FSRs.
+         * Limitations: Does not partition detection logic between Level 2 software and Level 3 hardware.
+         */
         in driverActuation : DriverPedalActuation;
         in engineSensor : EngineSensorData;
         in brakePosition : BrakePedalPosition [0..1];
@@ -63,7 +114,11 @@ package EgasArch_Beh_Behavior {
 
     action def ApplyBrakeOverride {
         doc
-        /* Limits propulsion power to a controllable maximum while brake and propulsion demand overlap (Shr-05, EGAS 10.1.2.4). */
+        /* What: Black-box arbitration action limiting propulsion power to a controllable maximum
+         *       whenever service brake and propulsion demand overlap (Shr-05, EGAS 10.1.2.4).
+         * Role: Executed in normalDriving.brakeOverride; refines BrakeOverrideRequirement.
+         * Limitations: Omits vehicle-speed threshold and pedal-application hysteresis tuning parameters.
+         */
         in driverActuation : DriverPedalActuation;
         in ccRequest : CruiseControlRequest [0..1];
         in brakePosition : BrakePedalPosition;
@@ -74,7 +129,11 @@ package EgasArch_Beh_Behavior {
 
     action def ApplyExternalTorqueReduction {
         doc
-        /* Reduces air and fuel/ignition output per a valid external ECU torque-reduction request (Shr-02). */
+        /* What: Black-box action reducing air and fuel/ignition commands in response to a valid
+         *       external ECU torque-reduction request (Shr-02).
+         * Role: Executed in normalDriving.externalIntervention; refines TorqueInterventionRequirement.
+         * Limitations: Covers torque-reduction requests only; torque-increasing requests are excluded.
+         */
         in externalRequest : TorqueInterventionRequest;
         in engineSensor : EngineSensorData;
         out airFlow : IntakeAirFlow;
@@ -83,13 +142,21 @@ package EgasArch_Beh_Behavior {
 
     action def RejectFaultyExternalRequest {
         doc
-        /* Inhibits a faulty or missing external torque-increasing request (EGAS SReq-04). */
+        /* What: Black-box safety action inhibiting a faulty or missing external torque-increasing
+         *       request (EGAS SReq-04).
+         * Role: Executed as a transition effect on enterTorqueLimitedByExternalFault; refines FSR-04.
+         * Limitations: Abstracts bus-level frame discarding and DTC logging behavior.
+         */
         in externalRequest : TorqueInterventionRequest;
     }
 
     action def LimitPropulsionPower {
         doc
-        /* Stage 1 Safe State (TorqueLimited): limits vehicle propulsion output (limp-home / idle demand). */
+        /* What: Stage 1 safe-state action (TorqueLimited) capping vehicle propulsion output to
+         *       limp-home or idle demand.
+         * Role: Executed in safeState.torqueLimited; refines FSR-03 and FSR-06.
+         * Limitations: Does not detail throttle-angle vs. fuel-trim torque-limiting strategies.
+         */
         in engineSensor : EngineSensorData;
         out airFlow : IntakeAirFlow;
         out fuelCommand : FuelIgnitionCommand;
@@ -97,35 +164,59 @@ package EgasArch_Beh_Behavior {
 
     action def CutOffPropulsion {
         doc
-        /* Stage 2/3 Safe State (FuelCutOff / FullCutOff): cuts off fuel injection (ICO) or switches off power stages. */
+        /* What: Stage 2/3 safe-state action (FuelCutOff / FullCutOff) cutting off fuel injection
+         *       (ICO) or switching off actuator power stages.
+         * Role: Executed in safeState.fuelCutOff and safeState.fullCutOff; refines FSR-05, FSR-06, FSR-07.
+         * Limitations: Shares one black-box action signature across Stage 2 (software ICO) and
+         *              Stage 3 (hardware power-stage shut-off); physical paths diverge in 03_Logical/04_Physical.
+         */
         out airFlow : IntakeAirFlow;
         out fuelCommand : FuelIgnitionCommand;
     }
 
     action def WarnDriver {
         doc
-        /* Raises an optical warning on the dashboard HMI upon fault reaction (EGAS_e52; invoked by UC_Common). */
+        /* What: Black-box HMI action raising an optical warning on the dashboard upon fault
+         *       reaction (EGAS_e52; invoked by UC_Common).
+         * Role: Refines the driver-notification aspect of FSR-06 (fsr06_TorqueExcessSafeState).
+         * Limitations: Models optical warning output only; acoustic alerts or text messages are out of scope.
+         */
         out warning : DashboardWarning;
     }
 
     // System-Level Black-Box State Machine
     state def EgasBehavior {
         doc
-        /* System-level black-box behavior of the EGAS system:
-         * off, normalDriving (driverDemand / externalIntervention / brakeOverride),
-         * and staged safeState (TorqueLimited / FuelCutOff / FullCutOff).
+        /* What: System-level black-box state machine of the EGAS system spanning off,
+         *       normalDriving (driverDemand, externalIntervention, brakeOverride), and
+         *       monotonically escalating safeState (torqueLimited -> fuelCutOff -> fullCutOff).
+         * Role: Single authoritative behavioral reference queried by UC_Common and UC1..UC5
+         *       via isInState() and refined into all runtime SHRs, FSRs, and SYSRs.
+         * Limitations: Prohibits recovery from safeState back to normalDriving without an
+         *              ignition-off cycle (IgnitionOffEvent -> off), enforcing fail-safe latching
+         *              at the black-box level; finer diagnostic healing is excluded.
          */
         entry;
         then off;
 
         state off : OffState {
             doc
-            /* Ignition off / engine stopped. */
+            /* What: Ignition-off / engine-stopped quiescent state.
+             * Role: Initial state and safe stop target reachable from normalDriving or safeState
+             *       on IgnitionOffEvent.
+             * Limitations: Abstracts ECU sleep/wake-up and post-drive memory commit phases.
+             */
         }
 
         state normalDriving : DrivingState {
             doc
-            /* Normal vehicle operation: serves driver demand and handles nominal external intervention or brake override. */
+            /* What: Composite nominal operating state serving driver demand, nominal external
+             *       ECU torque reductions, and brake-override arbitration.
+             * Role: Encapsulates all fault-free driving sub-modes; any confirmed safety fault
+             *       preempts all sub-states uniformly via outgoing transitions to safeState.
+             * Limitations: Models mutually exclusive sub-states rather than simultaneous partial
+             *              blending of external intervention and brake override.
+             */
             entry;
             then driverDemand;
 
@@ -165,7 +256,14 @@ package EgasArch_Beh_Behavior {
 
         state safeState : SafeState {
             doc
-            /* Confirmed fault: vehicle is held in a controllable safe state (driver optical warning is handled by UC_Common). */
+            /* What: Composite fault-containment state holding the vehicle in a controllable
+             *       safe state across three monotonically escalating stages (torqueLimited,
+             *       fuelCutOff, fullCutOff).
+             * Role: Ensures fail-safe latching and monotonic escalation upon severe or
+             *       secondary faults; driver optical warning is coordinated by UC_Common.
+             * Limitations: Does not permit de-escalation to a lower safe state or return to
+             *              normalDriving within the same ignition cycle.
+             */
 
             state torqueLimited : TorqueLimited {
                 do action limitPower : LimitPropulsionPower;

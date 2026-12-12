@@ -1,4 +1,25 @@
 package EgasArch_Scn_Scenario {
+    doc
+    /* What: Black-box operational and safety use cases (UC_Common, UC1 through UC5) defining
+     *       port-to-port boundary interactions, temporal ordering, and formal Assume/Require
+     *       timing/state contracts for the EGAS system.
+     * Why: Operationalizes Stakeholder Requirements (SHRs) and Functional Safety Requirements
+     *      (FSRs) into observable boundary scenarios with explicit Preconditions, Invariants,
+     *      Postconditions, and FDTI/FRTI/FTTI timing budgets before internal decomposition.
+     * Traceability:
+     *   - Upstream: Refines EgasArch_Shr_Requirement (Shr-01..03, Shr-05) and EgasArch_Shr_Fsr
+     *               (FSR-01..07); binds actors/ports from EgasArch_Ctx_Context and states from
+     *               EgasArch_Beh_Behavior.
+     *   - Downstream: Refined into EgasArch_Sysr_Requirement (via #refinement dependencies in 04_1)
+     *                 and allocated to functional chains in EgasArch_Fbb_Function / EgasArch_Fwb_Function;
+     *                 validated in EgasArch_Validation.
+     * Tooling: Uses #nominalUC and #safeUC stereotypes, SysML v2 TimeOf() expressions, and
+     *          FdtiConstraint/FrtiConstraint/FttiConstraint blocks for automated timing-budget
+     *          reasoning and Simulink/test-scenario generation.
+     * Limitations: Captures black-box boundary message ordering only; internal Level 1/2/3
+     *              execution concurrency, bus serialization delays, and pending catalog bindings
+     *              for UC4/UC5 fdtiBudget and frtiBudget are resolved in lower layers.
+     */
     private import ScalarValues::*;
     private import Occurrences::Occurrence;
     private import Time::TimeOf;
@@ -25,11 +46,14 @@ package EgasArch_Scn_Scenario {
     // -------------------------------------------------------------------------
     #safeUC use case <UC_Common> transitionToSafeState {
         doc
-        /* Reusable black-box safety capability (FRTI scope): upon a confirmed fault,
-         * limit or cut off propulsion output at the EGAS boundary ports, optically
-         * warn the driver (EGAS_e52, EGAS_e87), and complete transition into the
-         * safe state within FRTI.
-         * FTTI and FRTI budget are governed by the parent #safeUC use case.
+        /* What: Reusable black-box safety capability (FRTI scope) that limits or cuts off
+         *       propulsion output at EGAS boundary ports, triggers optical driver warning
+         *       (EGAS_e52, EGAS_e87), and completes safe-state transition within FRTI upon
+         *       a confirmed fault.
+         * Role: Included by UC4 and UC5 to factor out the common Fault Reaction Time Interval
+         *       (FRTI) contract and safe-output synchronization across all safety scenarios.
+         * Limitations: FTTI and FRTI budgets are governed by the including parent #safeUC use case;
+         *              does not model fault detection (FDTI) or post-fault ignition-cycle reset.
          */
         subject egasSystem :> egasContext.egas;
         actor engine :> egasContext.engine;
@@ -100,6 +124,15 @@ package EgasArch_Scn_Scenario {
     // UC1: Deliver Driver Torque (Nominal: normalDriving.driverDemand)
     // -------------------------------------------------------------------------
     #nominalUC use case <UC1> deliverDriverTorque {
+        doc
+        /* What: Nominal black-box propulsion scenario converting driver accelerator pedal
+         *       actuation and engine sensor feedback into air intake and fuel/ignition commands.
+         * Role: Operationalizes Shr-01 (steady-state precision) and Shr-03 (pedal response time)
+         *       while in normalDriving.driverDemand, bounding output latency by pedalResponseBudget
+         *       and steady-state error by steadyStateTrackingLimit.
+         * Limitations: Assumes fault-free operation with no concurrent brake override or external
+         *              ECU torque intervention; transient torque shaping dynamics are abstracted.
+         */
         subject egasSystem :> egasContext.egas;
         actor driver : Driver;
         actor engine :> egasContext.engine;
@@ -154,6 +187,15 @@ package EgasArch_Scn_Scenario {
     // UC2: Override Torque on Brake (Nominal: normalDriving.brakeOverride)
     // -------------------------------------------------------------------------
     #nominalUC use case <UC2> overrideTorqueOnBrake {
+        doc
+        /* What: Nominal brake-override arbitration scenario giving brake priority whenever
+         *       service braking overlaps with driver accelerator or cruise control demand.
+         * Role: Operationalizes Shr-05 (BrakeOverrideRequirement), ensuring propulsion outputs
+         *       are limited within interventionResponseBudget and control returns to
+         *       normalDriving.driverDemand upon intervention release.
+         * Limitations: Models nominal brake-priority arbitration only; brake switch or cruise
+         *              lever plausibility faults are handled under UC5 / SYSR-18.
+         */
         subject egasSystem :> egasContext.egas;
         actor driver : Driver;
         actor ccLever :> egasContext.ccLever [0..1];
@@ -219,6 +261,14 @@ package EgasArch_Scn_Scenario {
     // UC3: Handle External Torque Intervention (Nominal: normalDriving.externalIntervention)
     // -------------------------------------------------------------------------
     #nominalUC use case <UC3> handleExternalTorqueIntervention {
+        doc
+        /* What: Nominal external torque-reduction scenario executing valid reduction requests
+         *       from external ECUs (e.g., ESP, TCU, AC) and restoring driver demand on release.
+         * Role: Operationalizes Shr-02 (TorqueInterventionRequirement) with response latency
+         *       bounded by interventionResponseBudget.
+         * Limitations: Covers valid torque-reduction requests only; faulty, corrupted, or
+         *              missing torque-increasing requests are separated into safety use case UC4.
+         */
         subject egasSystem :> egasContext.egas;
         actor externalEcu :> egasContext.externalEcu;
         actor engine :> egasContext.engine;
@@ -277,6 +327,15 @@ package EgasArch_Scn_Scenario {
     // UC4: Protect Against Faulty External Torque Request (Safety: FSR-04)
     // -------------------------------------------------------------------------
     #safeUC use case <UC4> protectExternalTorqueRequest {
+        doc
+        /* What: Safety scenario detecting a faulty, corrupted, or missing torque-increasing
+         *       request from an external ECU within FDTI and delegating Stage 1 safe-state
+         *       entry (TorqueLimited) to UC_Common within FTTI (sg01Ftti).
+         * Role: Operationalizes FSR-04 (fsr04_ExternalTorqueRequestProtection) and links FDTI
+         *       detection latency with UC_Common FRTI reaction latency into an end-to-end FTTI contract.
+         * Limitations: fdtiBudget and frtiBudget remain unbound placeholders pending finalized
+         *              catalog allocation; assumes the EGAS system itself remains operational.
+         */
         subject egasSystem :> egasContext.egas;
         actor externalEcu :> egasContext.externalEcu;
         actor engine :> egasContext.engine;
@@ -357,6 +416,15 @@ package EgasArch_Scn_Scenario {
     // UC5: Monitor and Protect Against Unintended Acceleration (Safety: FSR-01~03, 05~07)
     // -------------------------------------------------------------------------
     #safeUC use case <UC5> monitorAndProtectTorque {
+        doc
+        /* What: Core safety monitoring scenario detecting sensor, actuator, torque-excess, or
+         *       controller integrity faults within FDTI and delegating safe-state transition
+         *       (TorqueLimited, FuelCutOff, or FullCutOff) to UC_Common within FTTI (sg01Ftti).
+         * Role: Operationalizes FSR-01..03 and FSR-05..07 as a unified black-box fault-detection
+         *       and containment contract spanning Level 2 functional and Level 3 controller monitoring.
+         * Limitations: Abstracts specific internal fault triggers into faultOnset/confirmedFault
+         *              occurrences; fdtiBudget and frtiBudget await finalized catalog binding.
+         */
         subject egasSystem :> egasContext.egas;
         actor driver : Driver;
         actor brake :> egasContext.brake;

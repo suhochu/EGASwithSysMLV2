@@ -1,4 +1,23 @@
 package EgasArch_Sysr_L2Monitor {
+    doc
+    /* What: SPES 2020 Abstraction Layer 1 Technical Safety Requirements (SUD-L2-01 through
+     *       SUD-L2-06) allocated specifically to the Level 2 Functional Monitoring subsystem
+     *       (logicalEgasWb.ecu.l2Monitor) as the System Under Development (SUD).
+     * Why: Demonstrates SPES 2020 vertical granularity refinement from Layer-0 ECU requirements
+     *      (SYSR-01..03, SYSR-07..09) down to Layer-1 subsystem requirements for the independent
+     *      Level 2 monitor, isolating its safety contract before internal L2 logical design.
+     * Traceability:
+     *   - Upstream: Derived from EgasArch_Sysr_Requirement (SYSR-01, SYSR-02, SYSR-03, SYSR-07,
+     *               SYSR-08, SYSR-09) via #derivation connections; linked to EgasArch_Shr_Fsr
+     *               (FSR-02..06) and EGAS v6.0 normative items via @SourceRef.
+     *   - Downstream: Satisfied by EgasArch_Lwb_L2Monitor (03_Logical/03) and verified in
+     *                 EgasArch_Verification (05_2).
+     * Tooling: Annotated with @AbstractionLayer { layer = 1; } and #tsr / FttiSafetyReactionRequirementTemplate
+     *          so SPES 2020 engineering-matrix queries and requirement-coverage reasoners can
+     *          distinguish Layer-0 system TSRs from Layer-1 SUD TSRs.
+     * Limitations: Covers only the Level 2 Functional Monitor SUD; Level 1 control and Level 3
+     *              controller monitoring are not expanded into Layer-1 SUD requirement packages.
+     */
     private import RequirementDerivation::*;
     private import ScalarValues::*;
     private import FunctionalSafetySemanticLibrary::*;
@@ -20,8 +39,15 @@ package EgasArch_Sysr_L2Monitor {
     // =========================================================================
     #tsr requirement <'SUD-L2-01'> sudTorqueComparison {
         doc
-        /* Whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
-         * position, the L2 monitor shall set {excessJudged} to true.
+        /* What: Whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
+         *       position, the L2 monitor shall set {excessJudged} to true.
+         * Why: Refines SYSR-01 onto the l2Monitor SUD boundary, isolating continuous torque-excess
+         *      judgment from downstream debounce and reaction logic.
+         * Links: Derived from SYSR-01 (sysrTorqueComparison) and linked to FSR-06 (ASIL B);
+         *        subject is logicalEgasWb.ecu.l2Monitor (@AbstractionLayer 1); satisfied by
+         *        EgasArch_Lwb_L2Monitor torque comparison sub-components.
+         * Limitations: Models the instantaneous comparison decision only; torque estimation physics
+         *              and tolerance margins are realized in logical/Simulink models.
          */
         subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
@@ -51,10 +77,16 @@ package EgasArch_Sysr_L2Monitor {
 
     #tsr requirement <'SUD-L2-02'> sudExcessConfirmation {
         doc
-        /* Whenever {excessJudged} holds, the L2 monitor shall assert {excessConfirmed}
-         * when {elapsedExcessDuration} >= {confirmationTime} (catalog candidate
-         * sudConfirmationTime, part of p1Fdti), and {safeStateRequested} shall only be
-         * issued when {excessConfirmed} is true.
+        /* What: Whenever {excessJudged} holds, the L2 monitor shall assert {excessConfirmed}
+         *       when {elapsedExcessDuration} >= {confirmationTime} (catalog candidate
+         *       sudConfirmationTime, part of p1Fdti), and {safeStateRequested} shall only be
+         *       issued when {excessConfirmed} is true.
+         * Why: Refines SYSR-02 by adding the explicit debounce duration constraint on l2Monitor,
+         *      balancing immunity to transient spikes against the FDTI detection budget.
+         * Links: Derived from SYSR-02 (sysrExcessConfirmation) and linked to FSR-06 (ASIL B);
+         *        subject is logicalEgasWb.ecu.l2Monitor (@AbstractionLayer 1).
+         * Limitations: confirmationTime is left as an unbound requirement attribute here rather
+         *              than hard-bound to sudConfirmationTime so calibration trade-offs remain flexible.
          */
         subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
@@ -87,10 +119,17 @@ package EgasArch_Sysr_L2Monitor {
 
     #tsr requirement <'SUD-L2-03'> sudSafeStateEnforcement : FttiSafetyReactionRequirementTemplate {
         doc
-        /* When a confirmed L2 fault {faultPresent} occurs, the L2 reaction path shall
-         * achieve {faultDetected} and {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {ftti}, while ensuring
-         * {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
+        /* What: When a confirmed L2 fault {faultPresent} occurs, the L2 reaction path shall
+         *       achieve {faultDetected} and {safeStateEntered} into {safeState} within
+         *       {measuredFdti} + {measuredFrti} <= {ftti}, while ensuring
+         *       {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
+         * Why: Refines SYSR-03 onto l2Monitor, guaranteeing that Level 2 reaction commands
+         *      override Level 1, issue optical driver warning, and complete within SG-01 FTTI.
+         * Links: Derived from SYSR-03 (sysrSafeStateEnforcement) and linked to FSR-06 (ASIL B,
+         *        ftti = sg01Ftti); subject is logicalEgasWb.ecu.l2Monitor (@AbstractionLayer 1).
+         * Tooling: Specializes FttiSafetyReactionRequirementTemplate for automated FTTI checks.
+         * Limitations: Captures L1/L2 independence as a Boolean attribute; physical isolation and
+         *              hardware shut-off paths are verified in the Deployment/Physical layer.
          */
         subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
@@ -118,9 +157,14 @@ package EgasArch_Sysr_L2Monitor {
     #tsr requirement <'SUD-L2-04'> sudThrottleSensorFaultDetection
         : FttiSafetyReactionRequirementTemplate {
         doc
-        /* When a TPS1/TPS2 fault {faultPresent} occurs, the L2 monitor shall ensure
-         * {tpsChannelsPlausibilityChecked}, achieve {faultDetected}, and reach
-         * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
+        /* What: When a TPS1/TPS2 fault {faultPresent} occurs, the L2 monitor shall ensure
+         *       {tpsChannelsPlausibilityChecked}, achieve {faultDetected}, and reach
+         *       {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
+         * Why: Refines SYSR-07 onto l2Monitor, making explicit that Level 2 independently performs
+         *      dual-channel throttle-sensor plausibility verification within the SG-01 FTTI.
+         * Links: Derived from SYSR-07 (sysrThrottleSensorFaultDetection) and linked to FSR-02
+         *        and FSR-03 (ASIL B, ftti = sg01Ftti); subject is logicalEgasWb.ecu.l2Monitor.
+         * Limitations: Abstracts sensor-channel voltage/slope tolerances into a Boolean check predicate.
          */
         subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = (
@@ -149,10 +193,15 @@ package EgasArch_Sysr_L2Monitor {
     #tsr requirement <'SUD-L2-05'> sudExternalTorqueRequestProtection
         : FttiSafetyReactionRequirementTemplate {
         doc
-        /* When a faulty or missing external ECU torque-increasing request {faultPresent}
-         * occurs, the L2 monitor shall ensure {transmissionPathAndActualityChecked} and
-         * {faultyRequestInhibited}, achieve {faultDetected}, and reach {safeStateEntered}
-         * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
+        /* What: When a faulty or missing external ECU torque-increasing request {faultPresent}
+         *       occurs, the L2 monitor shall ensure {transmissionPathAndActualityChecked} and
+         *       {faultyRequestInhibited}, achieve {faultDetected}, and reach {safeStateEntered}
+         *       into {safeState} (TorqueLimited) within {measuredFdti} + {measuredFrti} <= {ftti}.
+         * Why: Refines SYSR-08 onto l2Monitor, explicitly assigning transmission-path/actuality
+         *      checking and request inhibition to the independent Level 2 monitor.
+         * Links: Derived from SYSR-08 (sysrExternalTorqueRequestProtection) and linked to FSR-04
+         *        (ASIL B, ftti = sg01Ftti); subject is logicalEgasWb.ecu.l2Monitor.
+         * Limitations: Does not specify concrete E2E CRC/counter polynomials or bus timeout values.
          */
         subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr04_ExternalTorqueRequestProtection;
@@ -184,10 +233,16 @@ package EgasArch_Sysr_L2Monitor {
     #tsr requirement <'SUD-L2-06'> sudActuatorErrorDetection
         : FttiSafetyReactionRequirementTemplate {
         doc
-        /* When a throttle-valve or fuel-quantity actuator fault {faultPresent} occurs,
-         * the L2 monitor shall achieve {faultDetected}, enforce {irreversibleIcoActive}
-         * and {throttleCurrentless}, and reach {safeStateEntered} into {safeState} within
-         * {measuredFdti} + {measuredFrti} <= {ftti}.
+        /* What: When a throttle-valve or fuel-quantity actuator fault {faultPresent} occurs,
+         *       the L2 monitor shall achieve {faultDetected}, enforce {irreversibleIcoActive}
+         *       and {throttleCurrentless}, and reach {safeStateEntered} into {safeState}
+         *       (FuelCutOff) within {measuredFdti} + {measuredFrti} <= {ftti}.
+         * Why: Refines SYSR-09 onto l2Monitor, binding independent actuator fault detection and
+         *      Stage 2 propulsion cut-off enforcement to the Level 2 SUD boundary.
+         * Links: Derived from SYSR-09 (sysrActuatorErrorDetection) and linked to FSR-05
+         *        (ASIL B, ftti = sg01Ftti); subject is logicalEgasWb.ecu.l2Monitor.
+         * Limitations: Represents irreversible ICO and throttle de-energization as Boolean
+         *              requirements; physical actuator shut-off paths are modeled in 04_Physical.
          */
         subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr05_ActuatorErrorDetection;

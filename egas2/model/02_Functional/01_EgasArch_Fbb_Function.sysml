@@ -1,4 +1,25 @@
 package EgasArch_Fbb_Function {
+    doc
+    /* What: SPES 2020 Functional Viewpoint — Functional Black-Box (FBB) specification defining
+     *       the complete General User Function hierarchy (`UF-G1` / `egasUf` containing `UF-01`
+     *       through `UF-15`), boundary parameter bindings, inter-UF signal flows, and refinement
+     *       traceability to requirements and black-box behavior.
+     * Why: Bridges the Requirements Viewpoint (FSR-01..07, SYSR-01..21, EgasBehavior) to
+     *      architecture-independent user functions before decomposing into atomic white-box
+     *      functions (FWB) or allocating to logical components (LWB).
+     * Traceability:
+     *   - Upstream: Refines EgasArch_Shr_Fsr (7/7 FSRs), EgasArch_Sysr_Requirement (21/21 SYSRs),
+     *               and EgasArch_Beh_Behavior (8 black-box actions) via #refinement dependencies;
+     *               aligns 1:1 with the 8 boundary signals of EgasArch_Ctx_Context::egasContext.egas.
+     *   - Downstream: Refined by EgasArch_Fwb_Function::egasUfWb (`UF-G1-WB`) via usage subsetting
+     *                 and allocated 15/15 to logical components in EgasArch_Lwb_Logical.
+     * Tooling: Uses #FunctionalBlackBox stereotype, zero-dangling-pin `bind`/`flow` topology, and
+     *          typed `activeStates` references (zero String literals) for automated dataflow
+     *          reachability, Simulink subsystem framing, and coverage reasoning.
+     * Limitations: Expresses black-box functional dataflow only; execution order, task scheduling,
+     *              debounce timers, and hardware/software partitioning are deferred to FWB, LWB,
+     *              and Technical Viewpoint layers.
+     */
     private import ScalarValues::Boolean;
     private import ModelingMetadata::*;
     private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
@@ -15,10 +36,19 @@ package EgasArch_Fbb_Function {
     // `EgasArch_Beh_Behavior::l2Behavior` (zero String literals -> Reasoner-ready).
     #FunctionalBlackBox action <'UF-G1'> egasUf {
         doc
-        /* UF-G1: Complete General User Function hierarchy of the EGAS Functional
-         * Black-Box (UF-01 ~ UF-15), covering all 8 EgasSystem boundary signals,
-         * FSR-01 ~ FSR-07 (7/7), and SYSR-01 ~ SYSR-21 (21/21). Refined via usage subsetting by
-         * egasUfWb in EgasArch_Fwb_Function.
+        /* What: Complete General User Function hierarchy (`UF-G1`) of the EGAS Functional
+         *       Black-Box comprising 15 user functions (`UF-01`..`UF-15`), 5 boundary inputs,
+         *       3 boundary outputs, and all inter-function signal flows.
+         * Why: Establishes a closed, verifiable functional network covering 100% of EGAS
+         *      propulsion, arbitration, Level 2 monitoring, and Level 3 supervision capabilities
+         *      with zero dangling boundary pins.
+         * Links: Aligns 1:1 with `egasContext.egas` boundary ports; refines 7/7 FSRs, 21/21 SYSRs,
+         *        and 8 black-box actions; refined by `egasUfWb` (`UF-G1-WB`) in `EgasArch_Fwb_Function`.
+         * Tooling: Inlines single-use UFs directly as usages inside `egasUf` to avoid redundant
+         *          action defs while preserving full SysML v2 qualified-name traceability.
+         * Limitations: `activeStates` reference slots are declared per UF but not individually
+         *              bound to state instances here; functional timing budgets are inherited from
+         *              requirements rather than computed in FBB.
          */
         // System Boundary Inputs (5) & Outputs (3) aligned 1:1 with EgasSystem
         in driverPedal : DriverPedalActuation;
@@ -31,9 +61,12 @@ package EgasArch_Fbb_Function {
         out warning : DashboardWarning;
         action <'UF-01'> torqueComparison {
             doc
-            /* UF-01: compare the actual engine torque with the permissible torque derived
-             * from pedal, cruise control, brake, and external torque intervention inputs,
-             * and flag any torque excess (SYSR-01, FSR-06).
+            /* What: Compares estimated actual engine torque against permissible torque derived
+             *       from pedal, cruise control, brake, and external torque intervention inputs,
+             *       flagging any excess (`SYSR-01`, `FSR-06`).
+             * Role: Primary Level 2 continuous torque-comparison function feeding `UF-02`;
+             *       decomposed into `FN-01`..`FN-03` in FWB and allocated to `LC-03` (`l2Monitor`).
+             * Limitations: Does not perform temporal debouncing (delegated to `UF-02`).
              */
             in pedalPosition : AccelerationPedalPosition;
             in cruiseControl : CruiseControlRequest;
@@ -46,8 +79,11 @@ package EgasArch_Fbb_Function {
 
         action <'UF-02'> excessConfirmation {
             doc
-            /* UF-02: confirm a flagged torque excess over the debouncing time before
-             * requesting the safe state (SYSR-02, FSR-06).
+            /* What: Confirms a flagged torque excess over the debounce confirmation period
+             *       before issuing a safe-state request (`SYSR-02`, `FSR-06`).
+             * Role: Filters transient torque spikes between `UF-01` and `UF-03`/`UF-05`/`UF-06`;
+             *       decomposed into `FN-04`..`FN-05` and allocated to `LC-03` (`l2Monitor`).
+             * Limitations: Confirmation duration (`sudConfirmationTime`) is bound in LWB/Behavior.
              */
             in excessFlag : TorqueExcessFlag;
             out safeStateRequest : SafeStateRequest;
@@ -56,11 +92,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-03'> safeStateEnforcement {
             doc
-            /* UF-03: on a confirmed safe-state request, force the torque demand to the
-             * safe state (or escalate to injection cut-off per SYSR-21 / safe engine stop
-             * per SYSR-19), independent of the driver request, and raise the optical
-             * dashboard warning. Otherwise it passes the demand on as the sole path to
-             * the output function (SYSR-03).
+            /* What: Forces torque demand to the safe state on a confirmed safe-state request,
+             *       escalates to injection cut-off (`SYSR-21`) or safe engine stop (`SYSR-19`)
+             *       independently of driver demand, and raises the optical dashboard warning (`SYSR-03`).
+             * Role: Sole arbitration gate between nominal/limp-home demand and `UF-07` output;
+             *       decomposed into `FN-06`..`FN-07` and allocated to `LC-04` (`l2Reaction`).
+             * Limitations: Does not execute hardware Level 3 power-stage shut-off (handled by `UF-08` -> `UF-07`).
              */
             in safeStateRequest : SafeStateRequest;
             in throttleFault : ThrottleFaultStatus;
@@ -74,8 +111,11 @@ package EgasArch_Fbb_Function {
 
         action <'UF-04'> pedalSensorFaultDetection {
             doc
-            /* UF-04: detect faults of the redundant pedal value sensor channels (PVS1/PVS2)
-             * by plausibility check and report the confirmed pedal fault status (SYSR-05, FSR-01).
+            /* What: Detects faults across redundant accelerator pedal channels (`PVS1`/`PVS2`)
+             *       via plausibility checks and reports confirmed pedal fault status (`SYSR-05`, `FSR-01`).
+             * Role: Feeds `UF-05` (limp-home limit) and `UF-06` (arbitration); decomposed into
+             *       `FN-08`..`FN-09` and allocated to `LC-01` (`l1InputDiagnostics`).
+             * Limitations: Abstracts specific voltage-ratio tolerances and electrical open/short diagnostics.
              */
             in pedalPosition : AccelerationPedalPosition;
             out pedalFault : PedalFaultStatus;
@@ -84,10 +124,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-05'> limpHomeTorqueLimit {
             doc
-            /* UF-05: keep the torque demand limited in limp home (safeState.torqueLimited)
-             * after a confirmed pedal sensor fault, while yielding to higher-priority
-             * safe-state requests. The limit value is the catalog entry limpHomeTorqueLimit
-             * (SYSR-06, FSR-01).
+            /* What: Caps torque demand to `limpHomeTorqueLimit` in Stage 1 safe state (`torqueLimited`)
+             *       following a confirmed pedal sensor fault while yielding to higher-priority safe-state
+             *       requests (`SYSR-06`, `FSR-01`).
+             * Role: Provides degraded controllable propulsion between `UF-06` and `UF-03`; decomposed
+             *       into `FN-10`..`FN-11` and allocated to `LC-02` (`l1Control`).
+             * Limitations: Applies a single scalar torque ceiling without gear-dependent shaping.
              */
             in pedalFault : PedalFaultStatus;
             in safeStateRequest : SafeStateRequest;
@@ -98,11 +140,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-06'> torqueArbitration {
             doc
-            /* UF-06: arbitrate driver pedal, cruise control, brake override, and external
-             * torque intervention requests into the torque demand, giving safety reactions
-             * (safe-state request, brake override, limp-home) strict priority over propulsion
-             * demands and guarding against faulty external torque requests
-             * (SYSR-10, SYSR-11, SYSR-12, SYSR-13, SYSR-15).
+            /* What: Arbitrates driver pedal, cruise control, brake override, and external torque
+             *       intervention into a unified torque demand with strict priority for safety
+             *       reactions, brake override, and limp-home (`SYSR-10`..`13`, `SYSR-15`).
+             * Role: Core Level 1 torque coordination function; decomposed into `FN-15`..`FN-17`
+             *       and allocated to `LC-02` (`l1Control`).
+             * Limitations: Does not execute final actuator command generation (delegated to `UF-07`).
              */
             in pedalPosition : AccelerationPedalPosition;
             in cruiseControl : CruiseControlRequest;
@@ -117,12 +160,13 @@ package EgasArch_Fbb_Function {
 
         action <'UF-07'> pedalOutputResponse {
             doc
-            /* UF-07: output the throttle control command and fuel/ignition commands for the
-             * arbitrated torque demand, enforce injection cut-off on actuator/escalation
-             * requests and ignition-off safe engine stop (SYSR-19), and shut off power stages
-             * on a shut-off request from independent L3 controller monitoring. The shut-off
-             * takes priority over all demands and is latched until the next driving cycle
-             * (pilot assumption, OI-24; SYSR-14, SYSR-15, SYSR-21).
+            /* What: Generates throttle control and fuel/ignition commands from the safe torque
+             *       demand, enforces injection cut-off (`SYSR-21`) and T15=off safe stop (`SYSR-19`),
+             *       and latches power-stage shut-off on L3 `shutOffRequest` (`SYSR-14`, `SYSR-15`).
+             * Role: Final ECU output function bridging `UF-03` and `UF-08` to `UF-15` and the
+             *       external fuel system; decomposed into `FN-18`..`FN-19` and allocated to `LC-05` (`l2Output`).
+             * Limitations: Latch persistence (`shutOffLatched = true`, OI-24) is modeled as a static
+             *              Boolean attribute; next-cycle reset behavior is detailed in `SM-LC05`.
              */
             in demand : TorqueDemand;
             in engineSensor : EngineSensorData;
@@ -138,10 +182,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-08'> controllerMonitoring {
             doc
-            /* UF-08: independently monitor the function controller via Q&A sequences
-             * (SYSR-04) and power-supply / programming integrity checks (SYSR-20), and
-             * request an immediate shut-off on fault detection, independent of L1 and L2
-             * functions except the Q&A partner UF-09 (FSR-07).
+            /* What: Independently monitors the function controller via cyclic Q&A sequences
+             *       (`SYSR-04`) and power/programming integrity checks (`SYSR-20`), requesting
+             *       immediate latched shut-off on fault detection (`FSR-07`).
+             * Role: Level 3 supervision function communicating exclusively with `UF-09` (Q&A) and
+             *       `UF-07` (shut-off); decomposed into `FN-12`, `FN-13`, `FN-24` and allocated to `LC-06`.
+             * Limitations: Abstracts Q&A error-counter state transitions (modeled in `SM-LC06`).
              */
             in qnaAnswer : QnaAnswer;
             out qnaQuestion : QnaQuestion;
@@ -151,8 +197,11 @@ package EgasArch_Fbb_Function {
 
         action <'UF-09'> qnaAnswering {
             doc
-            /* UF-09: the L3_SW role in the function controller; answer the Q&A challenges
-             * of UF-08 (SYSR-04, FSR-07).
+            /* What: Executes the `L3_SW` diagnostic partner role inside the function controller,
+             *       answering Q&A challenges issued by `UF-08` (`SYSR-04`, `FSR-07`).
+             * Role: Proves main-controller program-flow and arithmetic integrity to `UF-08`;
+             *       decomposed into `FN-20` and allocated to `LC-02` (`l1Control`).
+             * Limitations: Does not specify concrete challenge-response calculation tables.
              */
             in qnaQuestion : QnaQuestion;
             out qnaAnswer : QnaAnswer;
@@ -161,9 +210,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-10'> throttleSensorFaultDetection {
             doc
-            /* UF-10: detect throttle position sensor (TPS1/TPS2) plausibility faults using
-             * throttle position feedback and engine sensor data, reporting throttle fault
-             * status and requesting the safe state on confirmed fault (SYSR-07, FSR-02, FSR-03).
+            /* What: Detects throttle position sensor (`TPS1`/`TPS2`) plausibility faults using
+             *       throttle feedback and engine sensor data, reporting throttle fault status and
+             *       requesting the safe state (`SYSR-07`, `FSR-02`, `FSR-03`).
+             * Role: Level 2 throttle-sensor diagnostic feeding `UF-03`/`UF-05`/`UF-06`; decomposed
+             *       into `FN-14` and allocated to `LC-03` (`l2Monitor`).
+             * Limitations: Abstracts cross-channel tolerance bands and sensor-supply monitoring.
              */
             in engineSensor : EngineSensorData;
             in throttleFeedback : ThrottlePositionFeedback;
@@ -174,9 +226,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-11'> externalTorqueRequestProtection {
             doc
-            /* UF-11: protect against faulty, unplausible, or missing external ECU
-             * torque-increasing requests (e.g., ESP, ACC, transmission, cruise), flagging
-             * external request faults and requesting the safe state (SYSR-08, FSR-04).
+            /* What: Validates external ECU torque-increasing and cruise requests for transmission
+             *       path and actuality, flagging external faults and requesting the safe state
+             *       (`SYSR-08`, `FSR-04`).
+             * Role: Level 2 bus-protection gate protecting `UF-06` and triggering `UF-03`;
+             *       decomposed into `FN-21` and allocated to `LC-03` (`l2Monitor`).
+             * Limitations: Abstracts specific E2E CRC/alive-counter protocol mechanics.
              */
             in torqueRequest : TorqueInterventionRequest;
             in cruiseControl : CruiseControlRequest;
@@ -187,10 +242,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-12'> actuatorErrorDetection {
             doc
-            /* UF-12: detect throttle regulator, clamping, output-stage, or fuel-quantity
-             * actuator errors by comparing commanded throttle actuation against feedback
-             * and engine sensor data, requesting injection cut-off (ICO) and safe-state
-             * escalation when actuator control is lost (SYSR-09, FSR-05).
+            /* What: Detects throttle regulator, clamping, output-stage, or fuel-quantity actuator
+             *       errors by comparing commanded throttle actuation against feedback and engine
+             *       sensors, triggering injection cut-off (ICO) and safe-state escalation (`SYSR-09`, `FSR-05`).
+             * Role: Level 2 actuator diagnostic feeding `UF-03` ICO escalation; decomposed into
+             *       `FN-22` and allocated to `LC-03` (`l2Monitor`).
+             * Limitations: Abstracts closed-loop position-tracking error thresholds and debounce timers.
              */
             in throttleCommand : ThrottleControlCommand;
             in throttleFeedback : ThrottlePositionFeedback;
@@ -202,9 +259,11 @@ package EgasArch_Fbb_Function {
 
         action <'UF-13'> brakeAndCruiseSensorFaultDetection {
             doc
-            /* UF-13: detect brake switch/pedal sensor and cruise control lever interface
-             * faults via plausibility monitoring and request safe degradation on fault
-             * confirmation (SYSR-18, FSR-03).
+            /* What: Detects brake switch/pedal sensor and cruise control lever interface faults
+             *       via plausibility checks and requests safe degradation (`SYSR-18`, `FSR-03`).
+             * Role: Level 1 input-sensor diagnostic protecting brake-override integrity; decomposed
+             *       into `FN-23` and allocated to `LC-01` (`l1InputDiagnostics`).
+             * Limitations: Does not separate individual BLS/BTS switch fault codes.
              */
             in brakePosition : BrakePedalPosition;
             in cruiseControl : CruiseControlRequest;
@@ -214,9 +273,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-14'> pedalSensing {
             doc
-            /* UF-14: transduce the driver's mechanical accelerator pedal actuation at the
-             * EGAS system boundary into redundant dual-channel pedal position signals
-             * (PVS1/PVS2) for the ECU (SYSR-16, FSR-01).
+            /* What: Transduces mechanical driver accelerator pedal actuation at the EGAS system
+             *       boundary into redundant dual-channel pedal position signals (`PVS1`/`PVS2`)
+             *       (`SYSR-16`, `FSR-01`).
+             * Role: Entry-point sensing function supplying `UF-01`, `UF-04`, and `UF-06`; decomposed
+             *       into `FN-25` and allocated to `LC-PED` (`accelerationPedal`).
+             * Limitations: Abstracts analog sensor physics, return-spring hysteresis, and ADC sampling.
              */
             in driverPedal : DriverPedalActuation;
             out pedalPosition : AccelerationPedalPosition;
@@ -225,9 +287,12 @@ package EgasArch_Fbb_Function {
 
         action <'UF-15'> throttleActuationAndSensing {
             doc
-            /* UF-15: actuate the electronic throttle valve per the ECU throttle control
-             * command to regulate intake air flow to the engine, and provide redundant
-             * dual-channel throttle position feedback (TPS1/TPS2) (SYSR-17, FSR-02).
+            /* What: Actuates the electronic throttle valve per ECU throttle command to regulate
+             *       intake air flow and returns redundant dual-channel throttle position feedback
+             *       (`TPS1`/`TPS2`) (`SYSR-17`, `FSR-02`).
+             * Role: Boundary air-path actuator/sensor function fed by `UF-07` and monitored by
+             *       `UF-10`/`UF-12`; decomposed into `FN-26` and allocated to `LC-THR` (`throttleValve`).
+             * Limitations: Abstracts DC motor dynamics, mechanical limp-home spring return, and airflow equations.
              */
             in throttleCommand : ThrottleControlCommand;
             out airFlow : IntakeAirFlow;

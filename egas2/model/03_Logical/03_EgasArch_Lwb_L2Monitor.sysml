@@ -1,10 +1,22 @@
 package EgasArch_Lwb_L2Monitor {
     doc
-    /* SPES 2020 Logical Viewpoint - Abstraction Layer 1 (SUD: l2Monitor).
-     * Refines `logicalEgasWb.ecu.l2Monitor` into 6 cohesive internal units covering
-     * all 6 Layer-1 SUD requirements (`SUD-L2-01` ~ `SUD-L2-06`) in `EgasArch_Sysr_L2Monitor`
-     * and all L2 white-box functions (`FN-01` ~ `FN-05`, `FN-14`, `FN-21`, `FN-22`) in
-     * `EgasArch_Fwb_Function`.
+    /* What: SPES 2020 Logical Viewpoint — Abstraction Layer 1 decomposition of the `l2Monitor`
+     *       System Under Development (`SUD-L2` / `l2MonitorSud`) into 6 cohesive internal units,
+     *       with full Layer-1 function allocations (`FN-01`..`05`, `FN-14`, `FN-21`, `FN-22`),
+     *       `SUD-L2-01`..`06` requirement satisfactions, and refinement links to `LSM-02`..`04`.
+     * Why: Demonstrates SPES 2020 vertical granularity refinement inside the Level 2 Functional
+     *      Monitor, separating torque calculation, debounce confirmation, external request
+     *      guarding, throttle/actuator diagnostics, and safe-state coordination.
+     * Traceability:
+     *   - Upstream: Subsets `EgasArch_Lwb_Logical::logicalEgasWb.ecu.l2Monitor`; allocates 8
+     *               atomic functions from `EgasArch_Fwb_Function`; satisfies 6/6 SUD requirements
+     *               in `EgasArch_Sysr_L2Monitor`; refines `LSM-02`, `LSM-03`, `LSM-04`.
+     *   - Downstream: Exhibits `ExcessJudgeStateMachine` from `EgasArch_Lwb_Behavior`; deployed
+     *                 onto Level 2 OS tasks in `04_Physical`; verified in `EgasArch_Verification`.
+     * Tooling: Annotated with `@AbstractionLayer { layer = 1; }` and `AsilAllocatedComponent`
+     *          for SPES engineering-matrix filtering and Simulink L2-monitor subsystem mapping.
+     * Limitations: Inherits ASIL B uniformly across all 6 units without ASIL decomposition;
+     *              intra-SUD FFI, FIT budgets, and diagnostic coverage are not modeled at Layer 1.
      */
     private import Allocations::*;
     private import ModelingMetadata::*;
@@ -31,14 +43,23 @@ package EgasArch_Lwb_L2Monitor {
 
     // Internal value channel reused across permissibleTorqueUnit, actualTorqueUnit, and excessJudgeUnit.
     port def TorqueValuePort {
+        doc
+        /* What: Internal Layer-1 value port transferring a scalar `TorqueQuantity`.
+         * Contract: Connects `permissibleTorqueUnit` and `actualTorqueUnit` outputs to conjugated
+         *           `~TorqueValuePort` inputs on `excessJudgeUnit`.
+         * Limitations: Carries physical torque magnitude only without validity/timestamp metadata.
+         */
         out attribute torque : TorqueQuantity;
     }
 
     // Reused 6 times across the Layer-1 SUD units inside `l2MonitorSud`.
     part def L2MonitorUnitComponent :> AsilAllocatedComponent {
         doc
-        /* Layer-1 LC unit inside the l2Monitor SUD. Inherits ASIL B without
-         * decomposition; intra-SUD FFI, FIT, and DC are not modeled.
+        /* What: Reusable Layer-1 logical unit base type (`ASIL B`, `@AbstractionLayer 1`)
+         *       instantiated by all 6 internal units of `l2MonitorSud`.
+         * Role: Standardizes ASIL B inheritance, SPES Layer-1 tagging, and EGAS v6.0 source
+         *       references across the `l2Monitor` SUD without ASIL decomposition.
+         * Limitations: Does not model intra-SUD FFI, hardware FIT budgets, or diagnostic coverage.
          */
         :>> asil = sg01Asil;
         @AbstractionLayer { layer = 1; }
@@ -51,10 +72,15 @@ package EgasArch_Lwb_L2Monitor {
     // Layer-1 SUD usage directly subsetting `logicalEgasWb.ecu.l2Monitor` (eliminating single-use `L2MonitorSudComponent`).
     part <'SUD-L2'> l2MonitorSud :> logicalEgasWb.ecu.l2Monitor {
         doc
-        /* SUD l2Monitor (Abstraction Layer 1):
-         * Adopts the black-box interface of `logicalEgasWb.ecu.l2Monitor` and delegates
-         * all boundary ports to 6 specialized monitoring units realizing `SUD-L2-01`~`06`
-         * and `FN-01`~`05`, `FN-14`, `FN-21`, `FN-22`.
+        /* What: Abstraction Layer 1 System Under Development (`SUD-L2`) refining
+         *       `logicalEgasWb.ecu.l2Monitor` into 6 specialized internal monitoring units
+         *       with complete boundary-port delegation and internal channel connections.
+         * Why: Makes the internal Level 2 monitoring architecture explicit so each `SUD-L2-01`..`06`
+         *      requirement and L2 white-box function maps to a dedicated, auditable unit.
+         * Links: Subsets `logicalEgasWb.ecu.l2Monitor`; satisfies `SUD-L2-01`..`06`; refines
+         *        `LSM-02`, `LSM-03`, and `LSM-04`.
+         * Limitations: Intra-SUD execution order and shared-RAM synchronization are deferred to
+         *              Level 2 OS task scheduling in `04_Physical`.
          */
         @AbstractionLayer { layer = 1; }
         @SourceRef {
@@ -65,8 +91,13 @@ package EgasArch_Lwb_L2Monitor {
         // 1. Torque Monitoring Units (SUD-L2-01, SUD-L2-02; FN-01 ~ FN-05)
         part permissibleTorqueUnit : L2MonitorUnitComponent {
             doc
-            /* Calculates permissible engine torque from raw pedal, cruise, brake, and
-             * validated external torque requests (FN-01, EGAS Fig 5).
+            /* What: Computes permissible engine torque from raw pedal, cruise, brake, and
+             *       external torque intervention inputs (`FN-01`, EGAS Fig 5).
+             * Why: Independently bounds maximum allowable engine torque using raw driver/bus
+             *      inputs without relying on Level 1 torque arbitration outputs.
+             * Links: Allocated `FN-01` (`sudFn01`); refines `SUD-L2-01` and `LSM-02`; feeds
+             *        `excessJudgeUnit.permissibleIn`.
+             * Limitations: Abstracts specific calibration maps and brake-override torque curves.
              */
             port accelerationInput : AccelerationInputPort;
             port cruiseControlInput : CruiseControlPort;
@@ -77,16 +108,28 @@ package EgasArch_Lwb_L2Monitor {
 
         part actualTorqueUnit : L2MonitorUnitComponent {
             doc
-            /* Estimates actual engine torque from raw engine sensor data (FN-02). */
+            /* What: Estimates actual engine torque from raw engine sensor data (`FN-02`).
+             * Why: Provides an independent Level 2 actual-torque estimate against which
+             *      `permissibleTorqueUnit` is continuously compared.
+             * Links: Allocated `FN-02` (`sudFn02`); refines `SUD-L2-01` and `LSM-02`; feeds
+             *        `excessJudgeUnit.actualIn`.
+             * Limitations: Abstracts physical air-charge, RPM, and ignition-efficiency equations.
+             */
             port sensorInput : SensorInputPort;
             port actualOut : TorqueValuePort;
         }
 
         part excessJudgeUnit : L2MonitorUnitComponent {
             doc
-            /* Compares actual vs. permissible torque (FN-03), debounces/confirms
-             * persistent excess (FN-04, sudConfirmationTime), and issues safe-state
-             * request (FN-05).
+            /* What: Compares actual vs. permissible torque (`FN-03`), debounces persistent
+             *       excess over `sudConfirmationTime` (`FN-04`), and issues a safe-state request (`FN-05`).
+             * Why: Eliminates false-positive safe-state trips on transient torque spikes while
+             *      guaranteeing confirmed torque-excess detection within `p1Fdti`.
+             * Links: Allocated `FN-03`, `FN-04`, `FN-05`; exhibits `ExcessJudgeStateMachine`
+             *        (`SM-SUD02`); refines `SUD-L2-01`, `SUD-L2-02`, and `LSM-02`; feeds
+             *        `safeStateCoordinatorUnit` and external `torqueMonitor` status port.
+             * Limitations: Uses a single confirmation timer (`sudConfirmationTime`); adaptive
+             *              fault-integral debounce curves are outside this model.
              */
             port permissibleIn : ~TorqueValuePort;
             port actualIn : ~TorqueValuePort;
@@ -100,9 +143,13 @@ package EgasArch_Lwb_L2Monitor {
         // 2. External Torque Request Protection Unit (SUD-L2-05; FN-21)
         part externalRequestGuardUnit : L2MonitorUnitComponent {
             doc
-            /* Validates transmission path (checksum) and actuality (alive counter) of
-             * external ECU torque-increasing and cruise requests and flags faults for
-             * inhibition (UF-11 / FN-21).
+            /* What: Validates transmission path (checksum) and actuality (alive counter) of
+             *       external ECU torque-increasing and cruise requests (`UF-11` / `FN-21`).
+             * Why: Independently detects corrupted or stale bus requests so Level 1 inhibits
+             *      them (`externalFaultOut`) and Level 2 triggers Stage 1 safe state (`extSafeStateOut`).
+             * Links: Allocated `FN-21` (`sudFn21`); refines `SUD-L2-05` and `LSM-04`; feeds
+             *        `safeStateCoordinatorUnit` and boundary `externalFaultOut`.
+             * Limitations: Abstracts specific AUTOSAR E2E profile polynomials and timeout counters.
              */
             port torqueIntervention : TorqueInterventionPort;
             port cruiseControlInput : CruiseControlPort;
@@ -113,9 +160,15 @@ package EgasArch_Lwb_L2Monitor {
         // 3. Throttle Sensor & Actuator Diagnostics Unit (SUD-L2-04, SUD-L2-06; FN-14, FN-22)
         part throttleActuatorDiagUnit : L2MonitorUnitComponent {
             doc
-            /* Performs TPS1/TPS2 cross-channel and engine-load plausibility checks
-             * (FN-14, SUD-L2-04) and compares commanded vs. actual throttle actuation
-             * to detect actuator errors and trigger ICO (FN-22, SUD-L2-06).
+            /* What: Performs `TPS1`/`TPS2` cross-channel and engine-load plausibility checks
+             *       (`FN-14`) and compares commanded vs. actual throttle actuation to detect
+             *       actuator errors and request irreversible ICO (`FN-22`).
+             * Why: Consolidates air-path sensor and actuator supervision inside Level 2 so
+             *      compromised throttle control triggers immediate Stage 2 `FuelCutOff`.
+             * Links: Allocated `FN-14` (`sudFn14`) and `FN-22` (`sudFn22`); refines `SUD-L2-04`,
+             *        `SUD-L2-06`, and `LSM-03`; drives `throttleFaultOut`, `icoRequestOut`, and
+             *        `tpsSafeStateOut`.
+             * Limitations: Relies on tapped signals (`tpsFeedbackIn`, `throttleCmdIn`) from `l2Output`.
              */
             port sensorInput : SensorInputPort;
             port tpsFeedbackIn : ~ThrottleFeedbackTapPort;
@@ -128,9 +181,15 @@ package EgasArch_Lwb_L2Monitor {
         // 4. L2 Safe-State Reaction Coordinator Unit (SUD-L2-03)
         part safeStateCoordinatorUnit : L2MonitorUnitComponent {
             doc
-            /* Consolidates confirmed L2 fault triggers from torque excess, external
-             * request protection, and TPS/actuator diagnostics into the unified L2
-             * safeStateRequestOut channel independent of L1 control (SUD-L2-03).
+            /* What: Consolidates confirmed Level 2 fault triggers from torque excess, external
+             *       request protection, and TPS/actuator diagnostics into the unified
+             *       `safeStateRequestOut` channel independent of Level 1 control.
+             * Why: Provides a single fan-in arbitration point inside `l2MonitorSud` so any
+             *      confirmed L2 fault deterministically activates `l2Reaction` (`SUD-L2-03`).
+             * Links: Refines `SUD-L2-03` and `LSM-02`, `LSM-03`, `LSM-04`; consumes `excessReqIn`,
+             *        `extReqIn`, `tpsReqIn` and drives boundary `safeStateRequestOut`.
+             * Limitations: Pure OR-consolidation of safe-state requests; stage escalation
+             *              (`TorqueLimited` -> `FuelCutOff`) is governed by `LC-04` (`SM-LC04`).
              */
             port excessReqIn : ~SafeStateRequestPort;
             port extReqIn : ~SafeStateRequestPort;

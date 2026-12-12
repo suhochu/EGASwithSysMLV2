@@ -839,7 +839,7 @@ package EgasArch_Safety_Goal {
     #sg requirement <sg01> UnintendedAccelerationGoal {
         doc
         /* Prevent unintended acceleration of the vehicle (EGAS safety goal SZ-01); ASIL and FTTI come from Catalog_SafetyTargets. */
-        frame concern unintendedAcceleration;
+        frame unintendedAccelerationConcern;
 
         subject egasSystem :> egasContext.egas;
         :>> safetyGoalId = "SZ-01";
@@ -1170,7 +1170,7 @@ package EgasArch_Shr_Requirement {
         /* The development of the system shall follow ISO 26262 for the ASIL of the safety goal (legacy SHR-P01). */
         subject egasSystem :> egasContext.egas;
 
-        frame concern functionalSafety;
+        frame functionalSafetyConcern;
 
         @GoalData {
             kind = GoalKind::hard;
@@ -2939,7 +2939,7 @@ package EgasArch_Sysr_L2Monitor {
     private import SystemArchitectureSemanticLibrary::Traceability::SourceRef;
     private import SPES2020SemanticLibrary::EngineeringMatrix::AbstractionLayer;
     private import EgasArch_Common_Catalog_SafetyTargets::sg01Ftti;
-    private import EgasArch_Ctx_Context::egasContext;
+    private import EgasArch_Lwb_Logical::logicalEgasWb;
     private import EgasArch_Ctx_Context::TorqueLimited;
     private import EgasArch_Ctx_Context::FuelCutOff;
     private import EgasArch_Shr_Fsr::*;
@@ -2956,7 +2956,7 @@ package EgasArch_Sysr_L2Monitor {
         /* Whenever {estimatedActualTorque} exceeds {permissibleTorque} derived from pedal
          * position, the L2 monitor shall set {excessJudged} to true.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
         :>> asil = AsilLevel::B;
         attribute estimatedActualTorque : TorqueQuantity;
@@ -2989,7 +2989,7 @@ package EgasArch_Sysr_L2Monitor {
          * sudConfirmationTime, part of p1Fdti), and {safeStateRequested} shall only be
          * issued when {excessConfirmed} is true.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
         :>> asil = AsilLevel::B;
         attribute excessJudged : Boolean;
@@ -3025,7 +3025,7 @@ package EgasArch_Sysr_L2Monitor {
          * {measuredFdti} + {measuredFrti} <= {ftti}, while ensuring
          * {opticalWarningIssued} (EGAS-e52) and {independentOfL1}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr06_TorqueExcessSafeState;
         :>> asil = AsilLevel::B;
         attribute :>> ftti = sg01Ftti;
@@ -3055,7 +3055,7 @@ package EgasArch_Sysr_L2Monitor {
          * {tpsChannelsPlausibilityChecked}, achieve {faultDetected}, and reach
          * {safeStateEntered} into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = (
             fsr02_ThrottleSensorPlausibility, fsr03_SensorSystemFaultDetection
         );
@@ -3087,7 +3087,7 @@ package EgasArch_Sysr_L2Monitor {
          * {faultyRequestInhibited}, achieve {faultDetected}, and reach {safeStateEntered}
          * into {safeState} within {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr04_ExternalTorqueRequestProtection;
         :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : TorqueLimited;
@@ -3122,7 +3122,7 @@ package EgasArch_Sysr_L2Monitor {
          * and {throttleCurrentless}, and reach {safeStateEntered} into {safeState} within
          * {measuredFdti} + {measuredFrti} <= {ftti}.
          */
-        subject ecu :> egasContext.egas.ecu;
+        subject l2Monitor :> logicalEgasWb.ecu.l2Monitor;
         :>> functionalSafetyRequirement = fsr05_ActuatorErrorDetection;
         :>> asil = AsilLevel::B;
         ref state :>> safeState [1] : FuelCutOff;
@@ -5692,18 +5692,6 @@ package EgasArch_Tv_Hardware {
         connection fuelInjectorDrive : PowerDriveChannel
             connect powerStage.fuelInjectorOut to fuelInjectorOut;
     }
-
-    // =========================================================================
-    // Ontology-Ready Hardware Independence Assertions (Reasoner Verification)
-    // =========================================================================
-    assert constraint l3HardwareDomainIndependence {
-        doc
-        /* l3Asic (L3_MM) must have distinct power and clock domains from mcu
-         * to mitigate ccfSharedEcu (EGAS-e339, e343).
-         */
-        technicalEgasPlatform.l3Asic.powerDomain != technicalEgasPlatform.mcu.powerDomain and
-        technicalEgasPlatform.l3Asic.clockDomain != technicalEgasPlatform.mcu.clockDomain
-    }
 } // package EgasArch_Tv_Hardware
 
 ##04_Physical/02_egasArch_Tv_Tasks.sysml##
@@ -5726,8 +5714,7 @@ package EgasArch_Tv_Tasks {
     private import EgasArch_Common_Units::*;
     private import EgasArch_Common_Enums::FaultModeKind;
     private import EgasArch_Common_Metadata::EgasItemSafetyMechanism;
-    private import EgasArch_Common_Catalog_EgasStandard::qnaCycleMax;
-    private import EgasArch_Common_Catalog_SafetyTargets::*;
+    private import EgasArch_Common_Catalog_SafetyTargets::sg01Asil;
     private import EgasArch_Tv_Hardware::*;
 
     // =========================================================================
@@ -5867,97 +5854,6 @@ package EgasArch_Tv_Tasks {
             targetFaults = FaultModeKind::controllerIntegrityFault;
         }
         @SourceRef { document = "EGAS v6.0"; itemId = ("EGAS-e340", "EGAS-e369",); }
-    }
-
-    // =========================================================================
-    // 4. Formal Schedulability & Worst-Case Safety Timing Assertions (Reasoner)
-    // =========================================================================
-    assert constraint mcuFrameSchedulability {
-        doc
-        /* Sum of WCETs of all 10 ms MCU tasks stays within the 10 ms harmonic frame
-         * (2 + 2 + 1 = 5 ms <= 10 ms; 50% CPU load).
-         */
-        l1ControlTask.wcet + l2MonitorTask.wcet + l2ReactionOutputTask.wcet <=
-        l1ControlTask.deadline
-    }
-
-    assert constraint l3QnaCycleCompliance {
-        doc
-        /* L3 Q&A task period satisfies the EGAS standard maximum Q&A cycle (80 ms). */
-        l3QnaTask.period <= qnaCycleMax
-    }
-
-    assert constraint sm01WorstCaseFdtiWithinBudget {
-        doc
-        /* SM-01 (Pedal Plausibility): PVS ADC delay + L1 task period + confirmation time <= p1Fdti
-         * (1 + 10 + 50 = 61 ms <= 500 ms).
-         */
-        technicalEgasPlatform.pvsAnalogBus.transportDelay +
-        l1ControlTask.period +
-        pvsConfirmationTime <=
-        p1Fdti
-    }
-
-    assert constraint sm02WorstCaseFdtiWithinBudget {
-        doc
-        /* SM-02 (Torque Monitoring): ADC delay + L2 task period + confirmation time <= p1Fdti
-         * (1 + 10 + 100 = 111 ms <= 500 ms).
-         */
-        technicalEgasPlatform.pvsAnalogBus.transportDelay +
-        l2MonitorTask.period +
-        sudConfirmationTime <=
-        p1Fdti
-    }
-
-    assert constraint sm02WorstCaseFrtiWithinBudget {
-        doc
-        /* SM-02 / SM-03 reaction: L2 reaction task period + power-stage switching <= p1Frti
-         * (10 + 5 = 15 ms <= 300 ms).
-         */
-        l2ReactionOutputTask.period + technicalEgasPlatform.powerStage.shutOffSwitchingTime <=
-        p1Frti
-    }
-
-    assert constraint sm03WorstCaseFdtiWithinBudget {
-        doc
-        /* SM-03 (TPS/Actuator): TPS ADC delay + L2 task period + confirmation time <= p1Fdti
-         * (1 + 10 + 50 = 61 ms <= 500 ms).
-         */
-        technicalEgasPlatform.tpsAnalogBus.transportDelay +
-        l2MonitorTask.period +
-        tpsConfirmationTime <=
-        p1Fdti
-    }
-
-    assert constraint sm04WorstCaseFdtiWithinBudget {
-        doc
-        /* SM-04 (External Request): CAN delay + L2 task period + timeout <= p1Fdti
-         * (2 + 10 + 100 = 112 ms <= 500 ms).
-         */
-        technicalEgasPlatform.vehicleCanBus.transportDelay +
-        l2MonitorTask.period +
-        extRequestTimeout <=
-        p1Fdti
-    }
-
-    assert constraint sm05WorstCaseFdtiWithinBudget {
-        doc
-        /* SM-05 (L3 Q&A): 3 wrong answers * 40 ms + SPI delay <= l3Fdti
-         * (120 + 1 = 121 ms <= 240 ms).
-         */
-        l3WrongAnswerThreshold * l3QnaTask.period +
-        technicalEgasPlatform.spiQnaBus.transportDelay <=
-        l3Fdti
-    }
-
-    assert constraint sm05WorstCaseFrtiWithinBudget {
-        doc
-        /* SM-05 (L3 Hardwired Shut-Off): shut-off line delay + power-stage switch <= l3Frti
-         * (1 + 5 = 6 ms <= 300 ms).
-         */
-        technicalEgasPlatform.l3ShutOffLine.transportDelay +
-        technicalEgasPlatform.powerStage.shutOffSwitchingTime <=
-        l3Frti
     }
 } // package EgasArch_Tv_Tasks
 

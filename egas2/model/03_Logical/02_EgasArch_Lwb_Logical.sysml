@@ -1,13 +1,29 @@
 package EgasArch_Lwb_Logical {
     doc
-    /* SPES 2020 Logical Viewpoint - Logical White Box (Abstraction Layer 0).
-     * Decomposes `logicalEgasBb` consistently with:
-     *   - 4 Semantic Libraries (FunctionalSafety, SystemArchitecture, SPES2020, EGAS)
-     *   - RV Context (`egasContext.egas`: 3 subsystems, 8 external ports)
-     *   - RV Requirements (`SYSR-01` ~ `SYSR-21`)
-     *   - FV Functions (`egasUf` UF-01~15, `egasUfWb` FN-01~26)
-     *   - EGAS v6.0 3-Level Monitoring Concept (Fig 1 & Fig 3).
-     * Single-use component `part def`s are inlined directly as usages inside `logicalEgasWb`.
+    /* What: SPES 2020 Logical Viewpoint — Logical White-Box (LWB, Abstraction Layer 0)
+     *       decomposing `logicalEgasBb` into 8 logical components (`LC-PED`, `LC-THR`, and
+     *       6 ECU components `LC-01`..`LC-06`), 9 internal logical port definitions, 15 named
+     *       channels, 100% UF/FN function allocations, 100% SYSR satisfactions, 5 end-to-end
+     *       Logical Safety Mechanisms (`LSM-01`..`LSM-05`), and Dependent Failure Analysis
+     *       (4 CCFs and 2 FFI requirements).
+     * Why: Realizes the EGAS v6.0 3-level monitoring concept (Level 1 function, Level 2
+     *      functional monitoring/reaction, Level 3 independent controller monitoring) in a
+     *      hardware-independent logical architecture prior to physical ECU/task deployment.
+     * Traceability:
+     *   - Upstream: Subsets `EgasArch_Lbb_Logical::logicalEgasBb`; allocates 15/15 UFs from
+     *               `EgasArch_Fbb_Function` and 26/26 FNs from `EgasArch_Fwb_Function`;
+     *               satisfies 21/21 SYSRs from `EgasArch_Sysr_Requirement`; mitigates 6/6 faults
+     *               from `EgasArch_Common_Faults` via `#MitigatesFault`.
+     *   - Downstream: `ecu.l2Monitor` refined to Layer 1 in `EgasArch_Lwb_L2Monitor`; leaf
+     *                 behaviors imported from `EgasArch_Lwb_Behavior`; deployed to hardware
+     *                 and OS tasks in `04_Physical` (`03_egasArch_Tv_Deployment`); verified
+     *                 in `EgasArch_Verification`.
+     * Tooling: Reuses `AsilAllocatedComponent`, `LogicalSafetyMechanism`, `CommonCauseFailure`,
+     *          `FreedomFromInterference`, and `@EgasItemSafetyMechanism` for automated ISO 26262
+     *          allocation, fault-mitigation, FFI, and Simulink subsystem architecture queries.
+     * Limitations: Hardware independence (`indepL2FromL1`, `indepL3FromL1L2`) is marked
+     *              `demonstrated = false` at the logical layer and must be closed in the
+     *              Technical Viewpoint (`04_Physical`); execution timing/WCET are not modeled here.
      */
     private import Allocations::*;
     private import ModelingMetadata::*;
@@ -38,55 +54,86 @@ package EgasArch_Lwb_Logical {
     // =========================================================================
     port def PedalFaultPort {
         doc
-        /* Confirmed pedal value sensor fault status (PVS1/PVS2 plausibility). */
+        /* What: Internal port carrying confirmed accelerator pedal fault status (`PVS1`/`PVS2`).
+         * Contract: Outbound `PedalFaultStatus` from `LC-01` (`l1InputDiagnostics`) to conjugated
+         *           `~PedalFaultPort` on `LC-02` (`l1Control`).
+         * Limitations: Carries logical status only; no bus/memory-protection attributes.
+         */
         out item pedalFault : PedalFaultStatus;
     }
 
     port def ThrottleFaultPort {
         doc
-        /* Confirmed throttle position sensor fault status (TPS1/TPS2). */
+        /* What: Internal port carrying confirmed throttle position sensor fault status (`TPS1`/`TPS2`).
+         * Contract: Outbound `ThrottleFaultStatus` from `LC-03` (`l2Monitor`) to conjugated
+         *           `~ThrottleFaultPort` on `LC-04` (`l2Reaction`).
+         * Limitations: Abstracts sensor-channel diagnostic trouble code details.
+         */
         out item throttleFault : ThrottleFaultStatus;
     }
 
     port def ExternalRequestFaultPort {
         doc
-        /* Faulty, corrupted, or missing external ECU torque-increasing request (FSR-04). */
+        /* What: Internal port carrying faulty/corrupted/missing external ECU torque-request status (`FSR-04`).
+         * Contract: Outbound `ExternalRequestFaultStatus` from `LC-03` (`l2Monitor`) to conjugated
+         *           `~ExternalRequestFaultPort` on `LC-02` (`l1Control`).
+         * Limitations: Binary/status flag abstraction; E2E error counters are omitted.
+         */
         out item externalFault : ExternalRequestFaultStatus;
     }
 
     port def SafeStateRequestPort {
         doc
-        /* Request to enter or maintain a safe state (Stage 1 TorqueLimited or higher). */
+        /* What: Internal port carrying a request to enter or hold a safe state (Stage 1 `TorqueLimited` or higher).
+         * Contract: Outbound `SafeStateRequest` from `LC-01`/`LC-03` to `LC-02`/`LC-04` (conjugated `~`).
+         * Limitations: Reused across L1 diagnostics and L2 monitoring; arbitration priority is enforced in `LC-04`.
+         */
         out item safeStateRequest : SafeStateRequest;
     }
 
     port def InjectionCutOffPort {
         doc
-        /* Stage 2 Safe State (FuelCutOff): irreversible ICO request (EGAS_e34, FSR-05). */
+        /* What: Internal port carrying Stage 2 Safe State (`FuelCutOff`) irreversible ICO request (`EGAS_e34`, `FSR-05`).
+         * Contract: Outbound `InjectionCutOffRequest` from `LC-03` -> `LC-04` -> `LC-05` (`l2Output`).
+         * Limitations: Logical trigger only; physical injector driver disable lines are modeled in `04_Physical`.
+         */
         out item icoRequest : InjectionCutOffRequest;
     }
 
     port def ShutOffPort {
         doc
-        /* Stage 3 Safe State (FullCutOff): independent power-output-stage shutoff (FSR-07). */
+        /* What: Internal port carrying Stage 3 Safe State (`FullCutOff`) independent shut-off request (`FSR-07`).
+         * Contract: Outbound `ShutOffRequest` directly from `LC-06` (`l3Monitor`) to `LC-05` (`l2Output`),
+         *           bypassing Level 1 and Level 2 components.
+         * Limitations: Logical channel only; physical hardware reset/enable pins are specified in `04_Physical`.
+         */
         out item shutOffRequest : ShutOffRequest;
     }
 
     port def TorqueDemandPort {
         doc
-        /* Internal absolute torque demand channel within ECU. */
+        /* What: Internal ECU channel carrying absolute torque demand (`TorqueDemand`).
+         * Contract: Connects `LC-02` (`l1Control`) -> `LC-04` (`l2Reaction`) -> `LC-05` (`l2Output`).
+         * Limitations: Single scalar torque demand without fast-path vs. slow-path split.
+         */
         out item demand : TorqueDemand;
     }
 
     port def ThrottleFeedbackTapPort {
         doc
-        /* Internal tap forwarding raw TPS1/TPS2 feedback from ThrottleControlPort to L2 monitoring. */
+        /* What: Internal tap forwarding raw `TPS1`/`TPS2` feedback from `LC-05` (`l2Output`) to `LC-03` (`l2Monitor`).
+         * Contract: Outbound `ThrottlePositionFeedback` consumed by `~ThrottleFeedbackTapPort` in `l2Monitor`.
+         * Limitations: Introduces a shared-path CCF risk tracked by `ccfSharedThrottleFeedbackPath`.
+         */
         out item feedback : ThrottlePositionFeedback;
     }
 
     port def ThrottleCommandTapPort {
         doc
-        /* Internal tap forwarding commanded ThrottleControlCommand from l2Output to L2 actuator diagnostics (UF-12). */
+        /* What: Internal tap forwarding commanded `ThrottleControlCommand` from `LC-05` to `LC-03` actuator diagnostics (`UF-12`).
+         * Contract: Outbound `ThrottleControlCommand` consumed by `~ThrottleCommandTapPort` in `l2Monitor`.
+         * Limitations: Shares `l2Output` tap path; integrity relies on L2/L3 monitoring and DFA mitigation.
+         */
         out item command : ThrottleControlCommand;
     }
 
@@ -97,16 +144,25 @@ package EgasArch_Lwb_Logical {
     // =========================================================================
     part logicalEgasWb :> logicalEgasBb {
         doc
-        /* Root logical component architecture of the EGAS system.
-         * Redefines the 3 subsystems inherited from `logicalEgasBb` with logical
-         * components while preserving all 8 external boundary delegations and
-         * inter-subsystem connections (Pedal <-> ECU <-> ThrottleValve).
+        /* What: Root logical white-box component architecture of the EGAS system, redefining
+         *       the three inherited subsystems (`LC-PED`, `LC-THR`, `LC-ECU`) with full internal
+         *       ECU decomposition (`LC-01`..`LC-06`) and 15 named logical channels.
+         * Why: Preserves all 8 external boundary ports and inter-subsystem connections from
+         *      `logicalEgasBb` while establishing the allocatable logical structure for `04_Physical`.
+         * Links: Subsets `EgasArch_Lbb_Logical::logicalEgasBb`; satisfies `SYSR-10`, `SYSR-12`,
+         *        `SYSR-14`, `SYSR-15` at system scope; refined into `04_Physical/03_egasArch_Tv_Deployment`.
+         * Limitations: Hardware-agnostic logical topology; shared-ECU CCFs and FFI proofs are
+         *              deferred to the Technical Viewpoint.
          */
 
         part <'LC-PED'> accelerationPedal :>> accelerationPedal : AsilAllocatedComponent {
             doc
-            /* LC (Subsystem): Realizes UF-14 (FN-25), providing redundant, plausibility-checkable
-             * dual-channel accelerator pedal signals (PVS1/PVS2) to the ECU (FSR-01, SYSR-16).
+            /* What: Accelerator pedal logical subsystem (`LC-PED`, ASIL B) providing redundant,
+             *       plausibility-checkable dual-channel pedal signals (`PVS1`/`PVS2`) to the ECU.
+             * Why: Eliminates single-point pedal-sensing failures upstream of ECU torque calculation.
+             * Links: Allocated `UF-14` (`FN-25`); satisfies `SYSR-16` (`FSR-01`); detection component
+             *        in `LSM-01` (`lsm01_PedalPlausibilityLimpHome`).
+             * Limitations: Does not decompose into individual Hall/potentiometer sensor elements.
              */
             :>> asil = sg01Asil;
             @SourceRef {
@@ -117,10 +173,15 @@ package EgasArch_Lwb_Logical {
 
         part <'LC-THR'> throttleValve :>> throttleValve : AsilAllocatedComponent {
             doc
-            /* LC (Subsystem): Realizes UF-15 (FN-26), actuating intake airflow per ECU
-             * ThrottleControlCommand, returning dual-channel position feedback (TPS1/TPS2),
-             * and falling back to mechanical default position when powerStageEnabled is false
-             * (FSR-02, SYSR-17).
+            /* What: Electronic throttle valve logical subsystem (`LC-THR`, ASIL B) actuating
+             *       intake airflow per ECU command, returning dual-channel `TPS1`/`TPS2` feedback,
+             *       and reverting to mechanical default position when `powerStageEnabled` is false.
+             * Why: Provides closed-loop air-path control with fail-safe mechanical spring return
+             *      and redundant position sensing for Level 2 monitoring.
+             * Links: Allocated `UF-15` (`FN-26`); satisfies `SYSR-17` (`FSR-02`); detection component
+             *        in `LSM-03` (`lsm03_ThrottleActuatorIcoEscalation`).
+             * Limitations: Mechanical return-spring dynamics and DC motor electrical parameters
+             *              are deferred to physical/Simulink plant models.
              */
             :>> asil = sg01Asil;
             @SourceRef {
@@ -131,15 +192,28 @@ package EgasArch_Lwb_Logical {
 
         part <'LC-ECU'> ecu :>> ecu {
             doc
-            /* White-box logical decomposition of `ecu` into 6 logical components
-             * realizing EGAS Level 1, Level 2, Output Stage, and Level 3 monitoring.
+            /* What: White-box logical decomposition of the Engine Control Unit (`LC-ECU`) into
+             *       6 logical components (`LC-01`..`LC-06`) implementing EGAS Level 1, Level 2,
+             *       Output Stage, and Level 3 controller monitoring, connected via 15 named channels.
+             * Why: Enforces clear architectural separation between nominal propulsion control (L1),
+             *      independent functional monitoring/reaction (L2), actuator output (Output Stage),
+             *      and independent hardware controller supervision (L3).
+             * Links: Satisfies 15 ECU-scoped SYSRs (`SYSR-01`..`09`, `SYSR-11`, `SYSR-13`, `SYSR-18`..`21`);
+             *        deployed across main MCU cores and independent L3 ASIC in `04_Physical`.
+             * Limitations: All 6 LCs share the `ecu` logical boundary; physical isolation and FFI
+             *              evidence (`indepL2FromL1`, `indepL3FromL1L2`) are established in TV.
              */
 
             part <'LC-01'> l1InputDiagnostics : Level1FunctionUnit {
                 doc
-                /* LC (ECU-L1): Input signal diagnostics performing dual-channel PVS1/PVS2
-                 * plausibility (UF-04 / FN-08, FN-09) and brake/cruise sensor plausibility
-                 * checks (UF-13 / FN-23; SYSR-05, SYSR-18).
+                /* What: Level 1 input signal diagnostics component (`LC-01`, ASIL B) performing
+                 *       dual-channel `PVS1`/`PVS2` plausibility (`UF-04`) and brake/cruise sensor
+                 *       plausibility checks (`UF-13`).
+                 * Why: Isolates raw sensor fault detection from torque arbitration so confirmed
+                 *      input faults trigger limp-home or safe-state requests deterministically.
+                 * Links: Allocated `UF-04` (`FN-08`, `FN-09`) and `UF-13` (`FN-23`); refines
+                 *        `SYSR-05` and `SYSR-18`; participates in `LSM-01` and `LSM-04`.
+                 * Limitations: Shares `accelerationInput` with `LC-02`/`LC-03` (`ccfSharedAccelerationInput`).
                  */
                 :>> asil = sg01Asil;
                 @SourceRef {
@@ -155,11 +229,16 @@ package EgasArch_Lwb_Logical {
 
             part <'LC-02'> l1Control : Level1FunctionUnit {
                 doc
-                /* LC (ECU-L1): Function level torque arbitration and control (UF-05, UF-06, UF-09;
-                 * FN-10, FN-11, FN-15~17, FN-20). Arbitrates pedal, cruise control, brake override
-                 * (SYSR-10), and external ECU torque reduction (SYSR-12, SYSR-13), enforces limp-home
-                 * torque limit on pedal fault (SYSR-06), tracks steady-state torque (SYSR-15), and
-                 * hosts L3_SW Q&A partner answering.
+                /* What: Level 1 propulsion control and torque arbitration component (`LC-02`, ASIL B)
+                 *       arbitrating driver pedal, cruise control, brake override, external torque
+                 *       reduction, and limp-home limiting, plus hosting `L3_SW` Q&A answering.
+                 * Why: Centralizes nominal torque coordination with strict safety priority while
+                 *      providing the main-MCU diagnostic partner (`UF-09`) for Level 3 supervision.
+                 * Links: Allocated `UF-05` (`FN-10`, `FN-11`), `UF-06` (`FN-15`..`17`), and `UF-09`
+                 *        (`FN-20`); refines `SYSR-04`, `SYSR-06`, `SYSR-10`..`13`, `SYSR-15`;
+                 *        participates in `LSM-01`, `LSM-04`, `LSM-05`.
+                 * Limitations: Must remain strictly isolated from `LC-03`/`LC-04` (`indepL2FromL1`)
+                 *              and `LC-06` (`indepL3FromL1L2`); isolation is proven in `04_Physical`.
                  */
                 :>> asil = sg01Asil;
                 @SourceRef {
@@ -179,11 +258,18 @@ package EgasArch_Lwb_Logical {
 
             part <'LC-03'> l2Monitor : Level2MonitorUnit {
                 doc
-                /* LC (ECU-L2): Independent central functional monitoring level.
-                 * Realizes torque comparison (UF-01), excess confirmation (UF-02), TPS1/TPS2
-                 * plausibility (UF-10), external torque request protection (UF-11), and throttle/
-                 * fuel actuator error detection (UF-12). Refined one abstraction layer down by
-                 * `l2MonitorSud` in `EgasArch_Lwb_L2Monitor` (Layer 1).
+                /* What: Level 2 independent central functional monitoring component (`LC-03`, ASIL B)
+                 *       realizing torque comparison (`UF-01`), excess confirmation (`UF-02`),
+                 *       `TPS1`/`TPS2` plausibility (`UF-10`), external request protection (`UF-11`),
+                 *       and throttle/fuel actuator error detection (`UF-12`).
+                 * Why: Serves as the independent safety monitor detecting Level 1 control errors,
+                 *      external bus corruption, and throttle/actuator failures within `p1Fdti`.
+                 * Links: Allocated `UF-01`, `UF-02`, `UF-10`, `UF-11`, `UF-12` (`FN-01`..`05`,
+                 *        `FN-14`, `FN-21`, `FN-22`); refines `SYSR-01`, `SYSR-02`, `SYSR-07`..`09`;
+                 *        refined to Layer 1 by `l2MonitorSud` in `EgasArch_Lwb_L2Monitor`;
+                 *        participates in `LSM-02`, `LSM-03`, `LSM-04`.
+                 * Limitations: Relies on `l2Output` tap channels for TPS feedback and commanded
+                 *              throttle (`ccfSharedThrottleFeedbackPath`); internal units are in Layer 1.
                  */
                 :>> asil = sg01Asil;
                 @SourceRef {
@@ -211,10 +297,17 @@ package EgasArch_Lwb_Logical {
 
             part <'LC-04'> l2Reaction : Level2MonitorUnit {
                 doc
-                /* LC (ECU-L2): Independent safe-state reaction arbiter (UF-03 / FN-06, FN-07).
-                 * Enforces Stage 1 (TorqueLimited) demand override, escalates actuator faults to
-                 * Stage 2 irreversible ICO (SYSR-09, SYSR-21), and drives optical driver warning
-                 * on dashboardOutput (EGAS-e52, SYSR-03).
+                /* What: Level 2 independent safe-state reaction arbiter (`LC-04`, ASIL B) enforcing
+                 *       Stage 1 (`TorqueLimited`) demand override, escalating actuator faults to
+                 *       Stage 2 irreversible ICO (`SYSR-09`, `SYSR-21`), and driving optical driver
+                 *       warning on `dashboardOutput` (`EGAS-e52`, `SYSR-03`).
+                 * Why: Guarantees a single independent override gate between Level 1 torque demand
+                 *      and `l2Output` so faulty Level 1 control cannot suppress safety reactions.
+                 * Links: Allocated `UF-03` (`FN-06`, `FN-07`); exhibits `L2ReactionStateMachine`
+                 *        (`SM-LC04`); refines `SYSR-03`, `SYSR-08`, `SYSR-09`, `SYSR-21`;
+                 *        reaction component in `LSM-02`, `LSM-03`, `LSM-04`.
+                 * Limitations: Cannot execute Stage 3 hardware power-stage shut-off (handled directly
+                 *              by `LC-06` -> `LC-05`).
                  */
                 :>> asil = sg01Asil;
                 @SourceRef {
@@ -233,12 +326,17 @@ package EgasArch_Lwb_Logical {
 
             part <'LC-05'> l2Output : AsilAllocatedComponent {
                 doc
-                /* LC (ECU-OutputStage): Actuator output stage for throttle control (air path)
-                 * and fuel/ignition commands (UF-07 / FN-18, FN-19; SYSR-14). Receives safe torque
-                 * demand and Stage 2 ICO requests from l2Reaction, and receives independent Stage 3
-                 * shut-off requests directly from l3Monitor bypassing L1/L2 (EGAS-e127, SYSR-04).
-                 * Executes independent safe engine stop on ignition off (T15=off, SYSR-19) and
-                 * taps both TPS1/TPS2 feedback and commanded throttle actuation to l2Monitor.
+                /* What: ECU actuator output stage (`LC-05`, ASIL B) driving throttle control and
+                 *       fuel/ignition commands, enforcing Stage 2 ICO and T15=off safe engine stop,
+                 *       executing independent Stage 3 latched shut-off from `LC-06`, and tapping
+                 *       TPS feedback and throttle commands back to `LC-03`.
+                 * Why: Provides the converged actuation barrier where Level 3 shut-off unconditionally
+                 *      overrides all Level 1/Level 2 demands (`EGAS-e127`, `SYSR-04`).
+                 * Links: Allocated `UF-07` (`FN-18`, `FN-19`); exhibits `L2OutputStateMachine`
+                 *        (`SM-LC05`); refines `SYSR-03`, `SYSR-04`, `SYSR-09`, `SYSR-14`, `SYSR-15`,
+                 *        `SYSR-19`, `SYSR-21`; reaction component in `LSM-02`, `LSM-03`, `LSM-05`.
+                 * Limitations: Shared by L2 and L3 shut-off paths (`indepL3FromL1L2.sharedResources`);
+                 *              hardware dual-path shut-off independence is realized in `04_Physical`.
                  */
                 :>> asil = sg01Asil;
                 @SourceRef {
@@ -258,11 +356,17 @@ package EgasArch_Lwb_Logical {
 
             part <'LC-06'> l3Monitor : MonitoringModule {
                 doc
-                /* LC (ECU-L3): Independent monitoring module (L3_MM) executing cyclic Q&A
-                 * checks with L3_SW in l1Control (UF-08 / FN-12, FN-13), monitoring controller
-                 * memory/programming/power integrity (FN-24, SYSR-20), supporting independent
-                 * engine stop on T15=off (SYSR-19), and triggering Stage 3 (FullCutOff) reset
-                 * or irreversible power-stage shut-off directly at l2Output (SYSR-04, SYSR-21).
+                /* What: Level 3 independent monitoring module (`LC-06` / `L3_MM`, ASIL B) executing
+                 *       cyclic Q&A checks with `L3_SW` in `l1Control`, monitoring ECU power/programming
+                 *       integrity, supporting T15=off safe stop, and triggering Stage 3 (`FullCutOff`)
+                 *       reset or latched power-stage shut-off directly at `l2Output`.
+                 * Why: Protects against systematic or random hardware faults in the main function
+                 *      controller affecting both Level 1 and Level 2 software (`EGAS SReq-07`).
+                 * Links: Allocated `UF-08` (`FN-12`, `FN-13`, `FN-24`); exhibits `L3MonitorStateMachine`
+                 *        (`SM-LC06`); refines `SYSR-04`, `SYSR-19`, `SYSR-20`, `SYSR-21`; primary
+                 *        detector in `LSM-05` and `ccfSharedEcu`.
+                 * Limitations: Physical separation onto a dedicated monitoring IC/ASIC and independent
+                 *              clock/power supply are realized in `04_Physical/01_egasarch_Tv_hardware`.
                  */
                 :>> asil = sg01Asil;
                 @SourceRef {
@@ -525,6 +629,17 @@ package EgasArch_Lwb_Logical {
     // `#MitigatesFault dependency` links to `EgasArch_Common_Faults`.
     // =========================================================================
     occurrence <'LSM-01'> lsm01_PedalPlausibilityLimpHome : LogicalSafetyMechanism {
+        doc
+        /* What: End-to-end Level 1 Logical Safety Mechanism (`LSM-01`) detecting `PVS1`/`PVS2`
+         *       pedal channel deviation and enforcing Stage 1 `TorqueLimited` limp-home within `sg01Ftti`.
+         * Why: Contains accelerator pedal sensor faults at the input stage so erroneous driver
+         *      demand cannot cause unintended acceleration.
+         * Links: Detection via `accelerationPedal` and `l1InputDiagnostics`; reaction via `l1Control`
+         *        over `pedalFaultChannel`; mitigates `faultPvsDeviation`; refines `FSR-01`, `SYSR-05`,
+         *        `SYSR-06`, `SYSR-16`.
+         * Tooling: Annotated with `@EgasItemSafetyMechanism` (`MonitoringLevel::L1`, `plausibility`).
+         * Limitations: Does not bind explicit `fdtiBudget`/`frtiBudget` separately from `fttiLimit`.
+         */
         :>> lsmId = "LSM-01";
         ref part :>> detectionComponents = (
             logicalEgasWb.accelerationPedal, logicalEgasWb.ecu.l1InputDiagnostics
@@ -551,6 +666,17 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence <'LSM-02'> lsm02_TorqueMonitoringSafeState : LogicalSafetyMechanism {
+        doc
+        /* What: End-to-end Level 2 Logical Safety Mechanism (`LSM-02`) continuously comparing
+         *       actual vs. permissible torque and forcing Stage 1 `TorqueLimited` within `p1Fdti` + `p1Frti` <= `sg01Ftti`.
+         * Why: Provides the primary EGAS Level 2 functional monitoring barrier against excessive
+         *      driving torque caused by Level 1 software or calculation faults.
+         * Links: Detection via `l2Monitor`; reaction via `l2Reaction` and `l2Output`; mitigates
+         *        `faultTorqueExcess`; refines `FSR-06`, `SYSR-01`..`03`; refined by `SUD-L2` units
+         *        in `EgasArch_Lwb_L2Monitor`.
+         * Tooling: Annotated with `@EgasItemSafetyMechanism` (`MonitoringLevel::L2`, `continuousFunctionalMonitoring`).
+         * Limitations: Relies on physical FFI (`indepL2FromL1`) proven in `04_Physical`.
+         */
         :>> lsmId = "LSM-02";
         ref part :>> detectionComponents = logicalEgasWb.ecu.l2Monitor;
         ref part :>> reactionComponents = (
@@ -582,6 +708,18 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence <'LSM-03'> lsm03_ThrottleActuatorIcoEscalation : LogicalSafetyMechanism {
+        doc
+        /* What: End-to-end Level 2 Logical Safety Mechanism (`LSM-03`) detecting `TPS1`/`TPS2`
+         *       drift and stuck/faulty throttle actuators and escalating to Stage 2 `FuelCutOff` (ICO)
+         *       within `p1Fdti` + `p1Frti` <= `sg01Ftti`.
+         * Why: Guarantees immediate fuel cut-off when air-path throttle control or feedback is lost
+         *      and Stage 1 torque limitation is no longer sufficient.
+         * Links: Detection via `throttleValve`, `l2Output`, and `l2Monitor`; reaction via `l2Reaction`
+         *        and `l2Output`; mitigates `faultTpsPlausibility` and `faultThrottleActuatorStuck`;
+         *        refines `FSR-02`, `FSR-05`, `SYSR-07`, `SYSR-09`, `SYSR-17`, `SYSR-21`.
+         * Tooling: Annotated with `@EgasItemSafetyMechanism` (`MonitoringLevel::L2`, `actuatorPlausibility`).
+         * Limitations: Subject to `ccfSharedThrottleFeedbackPath`; physical diagnostic coverage is evaluated in TV.
+         */
         :>> lsmId = "LSM-03";
         ref part :>> detectionComponents = (
             logicalEgasWb.throttleValve, logicalEgasWb.ecu.l2Output, logicalEgasWb.ecu.l2Monitor
@@ -618,6 +756,17 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence <'LSM-04'> lsm04_ExternalAndInputProtection : LogicalSafetyMechanism {
+        doc
+        /* What: End-to-end Level 2/L1 Logical Safety Mechanism (`LSM-04`) validating external ECU
+         *       torque-increasing requests and brake/cruise inputs, inhibiting faulty requests and
+         *       entering Stage 1 `TorqueLimited` within `p1Fdti` + `p1Frti` <= `sg01Ftti`.
+         * Why: Prevents corrupted bus frames or faulty brake/cruise switches from injecting
+         *      unintended torque or disabling brake override.
+         * Links: Detection via `l2Monitor` and `l1InputDiagnostics`; reaction via `l1Control` and
+         *        `l2Reaction`; mitigates `faultExternalCan`; refines `FSR-03`, `FSR-04`, `SYSR-08`, `SYSR-18`.
+         * Tooling: Annotated with `@EgasItemSafetyMechanism` (`MonitoringLevel::L2`, `externalRequestProtection`).
+         * Limitations: Abstracts underlying CAN E2E protection profile parameters.
+         */
         :>> lsmId = "LSM-04";
         ref part :>> detectionComponents = (
             logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l1InputDiagnostics
@@ -652,6 +801,18 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence <'LSM-05'> lsm05_L3ControllerMonitoringShutOff : LogicalSafetyMechanism {
+        doc
+        /* What: End-to-end Level 3 Logical Safety Mechanism (`LSM-05`) executing cyclic Q&A
+         *       supervision between `l3Monitor` and `l1Control` and forcing Stage 3 `FullCutOff`
+         *       at `l2Output` within `l3Fdti` + `l3Frti` <= `sg01Ftti`.
+         * Why: Provides an independent hardware-level safety net when the main function controller
+         *      suffers systematic, clock, power, or memory corruption affecting L1 and L2.
+         * Links: Detection via `l3Monitor` and `l1Control`; reaction via `l2Output` over `l3QnaChannel`
+         *        and `l3ShutOffChannel`; mitigates `faultControllerIntegrity`; refines `FSR-07`,
+         *        `SYSR-04`, `SYSR-19`, `SYSR-20`.
+         * Tooling: Annotated with `@EgasItemSafetyMechanism` (`MonitoringLevel::L3`, `watchdog`).
+         * Limitations: Hardware independence (`indepL3FromL1L2`) is demonstrated in `04_Physical`.
+         */
         :>> lsmId = "LSM-05";
         ref part :>> detectionComponents = (
             logicalEgasWb.ecu.l3Monitor, logicalEgasWb.ecu.l1Control
@@ -752,6 +913,12 @@ package EgasArch_Lwb_Logical {
     // directly from `FunctionalSafetySemanticLibrary::ArchitectureAndAnalysis`.
     // =========================================================================
     occurrence ccfSharedAccelerationInput : CommonCauseFailure {
+        doc
+        /* What: Common-cause failure on the shared `ecu.accelerationInput` (`PVS1`/`PVS2`) path.
+         * Role: Flags shared input exposure across `l1InputDiagnostics`, `l1Control`, and `l2Monitor`
+         *       requiring dual-channel plausibility and physical ADC separation in TV.
+         * Limitations: Qualitative DFA marker; physical ADC/power-rail separation is modeled in `04_Physical`.
+         */
         :>> mode = "Common-cause corruption on shared ecu.accelerationInput (PVS1/PVS2)";
         :>> effect =
             "L1 diagnostics, L1 control, and L2 monitor act on the same corrupted pedal value";
@@ -766,6 +933,11 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence ccfSharedSensorInput : CommonCauseFailure {
+        doc
+        /* What: Common-cause failure on the shared `ecu.sensorInput` (engine speed / air mass flow).
+         * Role: Identifies shared engine-sensor dependency between `l2Monitor` and `l2Output`.
+         * Limitations: Requires physical sensor cross-plausibility evidence in hardware/calibration layers.
+         */
         :>> mode = "Corrupted value on shared ecu.sensorInput (engine speed / air mass flow)";
         :>> effect = "L2 actual-torque estimate and L2 output stage use the same wrong sensor data";
         ref part :>> affectedComponents = (logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l2Output);
@@ -774,6 +946,11 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence ccfSharedThrottleFeedbackPath : CommonCauseFailure {
+        doc
+        /* What: Common-cause failure in the `l2Output` TPS feedback/command tap forwarded to `l2Monitor`.
+         * Role: Captures coupling between `l2Output` and `l2Monitor` for actuator/TPS monitoring.
+         * Limitations: Hardware bypass or independent ADC readback mitigation is deferred to `04_Physical`.
+         */
         :>> mode =
             "Fault in l2Output TPS feedback/command tap corrupting signals forwarded to l2Monitor";
         :>> effect =
@@ -784,6 +961,12 @@ package EgasArch_Lwb_Logical {
     }
 
     occurrence ccfSharedEcu : CommonCauseFailure {
+        doc
+        /* What: Common-cause failure of shared ECU hardware resources (power supply, clock, memory).
+         * Role: Justifies the independent Level 3 monitoring module (`l3Monitor`) as the external
+         *       detector for whole-ECU hardware failures.
+         * Limitations: Hardware independence of `l3Monitor` supply/clock is realized in `04_Physical`.
+         */
         :>> mode = "Failure of shared ECU hardware (power supply, clock, memory)";
         :>> effect = "All ECU logical components fail simultaneously";
         ref part :>> affectedComponents = (
@@ -797,8 +980,10 @@ package EgasArch_Lwb_Logical {
 
     requirement indepL2FromL1 : FreedomFromInterference {
         doc
-        /* EGAS requires independent L2 monitoring and reaction isolated from L1
-         * control and input diagnostics; FFI demonstration is completed in TV.
+        /* What: Freedom-From-Interference (FFI) requirement isolating Level 2 (`l2Monitor`,
+         *       `l2Reaction`) from Level 1 (`l1InputDiagnostics`, `l1Control`) on the shared ECU.
+         * Role: Tracks the four cross-level channels requiring memory/timing partitioning in TV.
+         * Limitations: `demonstrated = false` at Logical level; closed by physical MPU/OS partitioning in TV.
          */
         ref part :>> protectedPath = (logicalEgasWb.ecu.l2Monitor, logicalEgasWb.ecu.l2Reaction);
         ref part :>> isolatedFrom = (
@@ -815,8 +1000,10 @@ package EgasArch_Lwb_Logical {
 
     requirement indepL3FromL1L2 : FreedomFromInterference {
         doc
-        /* EGAS requires physically independent L3 monitoring module (L3_MM) isolated
-         * from L1 and L2 functions; HW independence is demonstrated in TV.
+        /* What: Freedom-From-Interference (FFI) requirement isolating Level 3 (`l3Monitor`)
+         *       physically from Level 1 and Level 2 components across `l3QnaChannel` and `l3ShutOffChannel`.
+         * Role: Mandates dedicated monitoring hardware and an independent power-stage shut-off path.
+         * Limitations: `demonstrated = false` at Logical level; closed by separate monitoring ASIC in TV.
          */
         ref part :>> protectedPath = logicalEgasWb.ecu.l3Monitor;
         ref part :>> isolatedFrom = (

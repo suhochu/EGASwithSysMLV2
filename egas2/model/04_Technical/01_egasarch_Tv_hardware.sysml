@@ -1,15 +1,26 @@
 package EgasArch_Tv_Hardware {
     doc
-    /* SPES 2020 Technical Viewpoint - Hardware Topology & Communication Resources
-     * (Section 7.2.1, 7.2.3, 7.2.4, 7.2.5).
-     * Reuses `ComputingResource` from `SPES2020SemanticLibrary::TechnicalViewpoint`,
-     * ISO 26262 types from `FunctionalSafetySemanticLibrary`, EGAS monitoring metadata
-     * from `EgasSemanticLibrary` & `EgasArch_Common_Metadata`, and inlines all
-     * single-use hardware node and single-use bus definitions directly into
-     * `technicalEgasPlatform`.
-     *
-     * `@EgasItemSafetyMechanism` is attached ONLY to physical elements that actively
-     * perform safety detection or reaction (excluding generic host nodes and fault targets).
+    /* What: SPES 2020 Technical Viewpoint — Physical Hardware Topology & Communication Resources
+     *       (Sections 7.2.1, 7.2.3–7.2.5), defining strongly-typed power/clock domains, reusable
+     *       physical ports and communication channels (`BUS-ADC`, `BUS-SO`, `BUS-DRV`), and the
+     *       integrated `technicalEgasPlatform` (`TV-PLAT`) with 5 hardware nodes (`HW-PED`,
+     *       `HW-MCU`, `HW-L3`, `HW-PWR`, `HW-THR`) and 10 typed physical connections.
+     * Why: Realizes the hardware platform needed to prove physical independence (power/clock
+     *      separation of L3 ASIC, MPU partitioning on MCU, hardwired shut-off paths to the
+     *      actuator power stage) and quantify physical transport and switching delays.
+     * Traceability:
+     *   - Upstream: Uses `ComputingResource` from `SPES2020SemanticLibrary::TechnicalViewpoint`,
+     *               ISO 26262 types from `FunctionalSafetySemanticLibrary`, and `@EgasItemSafetyMechanism`
+     *               from `EgasArch_Common_Metadata`.
+     *   - Downstream: Referenced by `EgasArch_Tv_Tasks` (scheduler host nodes), `EgasArch_Tv_Deployment`
+     *                 (LC/task/channel deployment and `PSM-01`..`05`), `EgasArch_Tv_Scenarios`
+     *                 (FDTI/FRTI delay equations), and `EgasArch_Ver_Verification` (`VER-ARCH-01`, `VER-ARCH-02`).
+     * Tooling: Attaches `@EgasItemSafetyMechanism` exclusively to active safety detection/reaction
+     *          hardware elements (`SM-HW-01..02`, `SM-PT-01..02`, `SM-CH-01..04`), excluding
+     *          generic host nodes (`mcu`) and fault targets (`pedalHw`, `throttleHw`), enabling
+     *          automated CCF/FFI reasoning and Simulink Transport Delay extraction.
+     * Limitations: Abstracts PCB-level schematics, pinouts, EMC protection, and hardware FIT/SPFM/LFM
+     *              failure-rate metrics; models single-channel timing delays as worst-case constants.
      */
     private import ScalarValues::*;
     private import SI::*;
@@ -25,12 +36,23 @@ package EgasArch_Tv_Hardware {
     // 1. Strongly-Typed Hardware Domain Enums & Reusable Base Resources
     // =========================================================================
     enum def PowerDomainKind {
+        doc
+        /* What: Enumeration of electrically isolated ECU power-supply domains (`vddMcu`,
+         *       `vddL3Independent`, `vddPowerStage`).
+         * Role: Enables strongly-typed equality checks in `VER-ARCH-02` proving L3 ASIC power independence.
+         * Limitations: Models nominal rail separation only; voltage tolerances and OV/UV limits are omitted.
+         */
         enum vddMcu;
         enum vddL3Independent;
         enum vddPowerStage;
     }
 
     enum def ClockDomainKind {
+        doc
+        /* What: Enumeration of independent hardware clock domains (`clkMcu`, `clkL3Independent`).
+         * Role: Enables formal CCF/FFI checks in `VER-ARCH-02` verifying independent L3 oscillator clocking.
+         * Limitations: Does not model clock frequency, jitter, or PLL drift bounds.
+         */
         enum clkMcu;
         enum clkL3Independent;
     }
@@ -38,8 +60,10 @@ package EgasArch_Tv_Hardware {
     // Reused across `mcu`, `l3Asic`, and `Scheduler.hostNode` (in EgasArch_Tv_Tasks)
     part def EgasComputingResource :> ComputingResource {
         doc
-        /* Physical execution node specializing SPES 2020 `ComputingResource` with
-         * strongly-typed power/clock domains for Reasoner-based CCF/FFI checks.
+        /* What: Physical computing node specializing SPES 2020 `ComputingResource` with
+         *       typed `powerDomain`, `clockDomain`, and `asilCapability`.
+         * Role: Base type for `HW-MCU` (`mcu`), `HW-L3` (`l3Asic`), and `Scheduler.hostNode`.
+         * Limitations: Abstracts CPU core count, RAM/Flash sizes, and peripheral register maps.
          */
         attribute powerDomain : PowerDomainKind;
         attribute clockDomain : ClockDomainKind;
@@ -48,16 +72,37 @@ package EgasArch_Tv_Hardware {
 
     // Physical Hardware Interface Ports (Reused 4+ times across hardware nodes)
     port def PhysicalBusPort {
+        doc
+        /* What: Bidirectional serial bus port (`txFrame`, `rxFrame`) for CAN and SPI links.
+         * Contract: Reused across `vehicleCanIn`, `mcu.canInterface`, `mcu.spiQnaPort`, and `l3Asic.spiQnaPort`.
+         * Limitations: Untyped frame payloads; bus bit-rate and arbitration are abstracted.
+         */
         out item txFrame;
         in item rxFrame;
     }
     port def AnalogLinePort {
+        doc
+        /* What: Unidirectional analog voltage/signal port (`analogSignal : Real`).
+         * Contract: Connects pedal, throttle, and engine sensors to conjugated `~AnalogLinePort` ADC inputs.
+         * Limitations: Abstracts voltage scaling, pull-up diagnostics, and ADC bit resolution.
+         */
         out attribute analogSignal : Real;
     }
     port def PowerDrivePort {
+        doc
+        /* What: Unidirectional electrical power/PWM drive port (`driveSignal : Real`).
+         * Contract: Connects MCU control outputs and `powerStage` drivers to throttle motor and injectors.
+         * Limitations: Abstracts current rating, PWM carrier frequency, and H-bridge protection.
+         */
         out attribute driveSignal : Real;
     }
     port def DiscreteShutOffPort {
+        doc
+        /* What: Unidirectional discrete digital shut-off port (`shutOffActive : Boolean`).
+         * Contract: Drives hardwired L2 ICO (`mcu.l2IcoOut`) and L3 shut-off (`l3Asic.hardwiredShutOffOut`)
+         *           into `powerStage` hardware AND-gate inputs.
+         * Limitations: Abstracts active-low/active-high electrical polarity and pull-down fail-safe resistors.
+         */
         out attribute shutOffActive : Boolean;
     }
 
@@ -66,8 +111,11 @@ package EgasArch_Tv_Hardware {
     // =========================================================================
     abstract connection def PhysicalCommunicationChannel {
         doc
-        /* Abstract physical bus or hardwired channel carrying encapsulated frames or
-         * analog/discrete signals (mapped to Simulink Transport Delay).
+        /* What: Abstract physical bus or hardwired channel carrying frames or analog/discrete
+         *       signals with `transportDelay` and `hasEndToEndProtection`.
+         * Role: Base connection type mapped to Simulink Transport Delay blocks and analytical
+         *       FDTI/FRTI timing equations in `04_egasArch_Tv_Scenarios` and `VER-ARCH-01`.
+         * Limitations: Uses worst-case constant `transportDelay` without jitter or bus-load queueing.
          */
         attribute transportDelay : DurationQuantity;
         attribute hasEndToEndProtection : Boolean;
@@ -75,8 +123,10 @@ package EgasArch_Tv_Hardware {
 
     connection def <'BUS-ADC'> AnalogSensorChannel :> PhysicalCommunicationChannel {
         doc
-        /* Dual-channel analog wiring + ADC conversion path for PVS1/2, TPS1/2, and
-         * engine sensors (SM-01, SM-03).
+        /* What: Dual-channel analog wiring and ADC conversion channel (`transportDelay = 1 ms`,
+         *       no E2E protection) for `PVS1`/`PVS2`, `TPS1`/`TPS2`, and engine sensors.
+         * Role: Active physical detection channel (`SM-CH-03`) in `PSM-01`, `PSM-02`, and `PSM-03`.
+         * Limitations: Abstracts ADC sampling jitter, filtering lag, and harness short-circuit modes.
          */
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
@@ -100,8 +150,11 @@ package EgasArch_Tv_Hardware {
 
     connection def <'BUS-SO'> HardwiredShutOffLine :> PhysicalCommunicationChannel {
         doc
-        /* Dedicated discrete hardware shut-off line to powerStage (L2 ICO or L3
-         * independent shut-off bypassing mcu; SM-03, SM-05).
+        /* What: Dedicated discrete hardware shut-off line (`transportDelay = 1 ms`) routing
+         *       L2 ICO or L3 independent shut-off directly to `powerStage`.
+         * Role: Active physical reaction channel (`SM-CH-04`) in `PSM-03` and `PSM-05`, bypassing
+         *       main MCU software for Stage 3 `FullCutOff`.
+         * Limitations: Does not model wire-break or stuck-at-high latent fault detection on the line.
          */
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
@@ -126,8 +179,10 @@ package EgasArch_Tv_Hardware {
 
     connection def <'BUS-DRV'> PowerDriveChannel :> PhysicalCommunicationChannel {
         doc
-        /* Electrical power/PWM drive channel between mcu, powerStage, and
-         * throttleHw / fuel injectors.
+        /* What: Electrical power/PWM drive channel (`transportDelay = 1 ms`) linking `mcu`,
+         *       `powerStage`, `throttleHw`, and external fuel injectors.
+         * Role: Carries nominal propulsion drive signals and power-stage outputs.
+         * Limitations: Abstracts inductive load transients and driver over-current shutdown.
          */
         :>> transportDelay = 1 [milli * s];
         :>> hasEndToEndProtection = false;
@@ -142,9 +197,15 @@ package EgasArch_Tv_Hardware {
     // =========================================================================
     part <'TV-PLAT'> technicalEgasPlatform {
         doc
-        /* Integrated physical hardware topology of the EGAS technical platform,
-         * linking 5 hardware nodes directly via 10 typed PhysicalCommunicationChannel
-         * connections.
+        /* What: Integrated physical hardware platform (`TV-PLAT`) connecting 5 hardware nodes
+         *       (`HW-PED`, `HW-MCU`, `HW-L3`, `HW-PWR`, `HW-THR`) via 10 typed
+         *       `PhysicalCommunicationChannel` connections.
+         * Why: Serves as the single physical subject for deployment (`03_egasArch_Tv_Deployment`),
+         *      fault-injection timing (`04_egasArch_Tv_Scenarios`), and formal architecture
+         *      verification (`VER-ARCH-01`, `VER-ARCH-02`).
+         * Links: Satisfies `indepL3FromL1L2` in `EgasArch_Tv_Deployment`; exposed in `VW-05`
+         *        and `VW-08`.
+         * Limitations: Excludes non-EGAS vehicle ECUs, battery distribution, and mechanical engine plant.
          */
         port vehicleCanIn : PhysicalBusPort;
         port engineSensorIn : ~AnalogLinePort;
@@ -152,8 +213,13 @@ package EgasArch_Tv_Hardware {
 
         part <'HW-PED'> pedalHw {
             doc
-            /* Dual-channel accelerator pedal sensor hardware (PVS1/PVS2) with electrically
-             * separated analog channels (fault target monitored by SM-01, SYSR-16).
+            /* What: Dual-channel accelerator pedal sensor hardware (`HW-PED`, ASIL B, 2 channels)
+             *       providing electrically separated `PVS1`/`PVS2` analog signals.
+             * Why: Physically realizes `LC-PED` (`accelerationPedal`) to prevent single-point
+             *      pedal sensor failures (`SYSR-16`, `EGAS-e75`, `EGAS-e95`).
+             * Links: Allocated from `logicalEgasWb.accelerationPedal`; connected to `mcu.pvsAnalogIn`
+             *        via `pvsAnalogBus`.
+             * Limitations: Fault-originating target excluded from `@EgasItemSafetyMechanism` tagging.
              */
             attribute asilCapability : AsilLevel = AsilLevel::B;
             attribute channelCount : Integer = 2;
@@ -165,9 +231,16 @@ package EgasArch_Tv_Hardware {
 
         part <'HW-MCU'> mcu : EgasComputingResource {
             doc
-            /* Main ECU microcontroller hosting L1 control/diagnostics and L2 monitoring/
-             * reaction SW tasks. As a generic execution host, the MCU itself is NOT tagged
-             * as a Safety Mechanism; only its dedicated L2 ICO discrete output port is.
+            /* What: Main ECU microcontroller (`HW-MCU`, ASIL B, `vddMcu`, `clkMcu`) hosting
+             *       Level 1 and Level 2 software tasks with hardware MPU partitioning
+             *       (`hasMpuProtection = true`) and dual ADC channels (`hasDualAdcChannels = true`).
+             * Why: Provides spatial isolation between L1 and L2 tasks (`indepL2FromL1`) and hosts
+             *      the dedicated `l2IcoOut` discrete shut-off pin (`SM-PT-01`) for Stage 2 ICO.
+             * Links: Hosts `mcuScheduler` and `l1ControlTask`, `l2MonitorTask`, `l2ReactionOutputTask`;
+             *        satisfies `indepL2FromL1`; supervised by `l3Asic` over `spiQnaBus`.
+             * Tooling: Generic host node is intentionally untagged as a safety mechanism; only
+             *          `l2IcoOut` carries `@EgasItemSafetyMechanism` (`SM-PT-01`).
+             * Limitations: Single-MCU execution host remains vulnerable to `ccfSharedEcu` (mitigated by `HW-L3`).
              */
             :>> powerDomain = PowerDomainKind::vddMcu;
             :>> clockDomain = ClockDomainKind::clkMcu;
@@ -200,9 +273,14 @@ package EgasArch_Tv_Hardware {
 
         part <'HW-L3'> l3Asic : EgasComputingResource {
             doc
-            /* Physically independent Level 3 monitoring module (L3_MM watchdog/Q&A ASIC)
-             * with dedicated power/clock domains and a direct hardwired shut-off line to
-             * the power output stage, mitigating ccfSharedEcu (EGAS SReq-07, e339, e343).
+            /* What: Physically independent Level 3 monitoring ASIC (`HW-L3` / `L3_MM`, ASIL B)
+             *       operating on isolated power (`vddL3Independent`) and clock (`clkL3Independent`)
+             *       domains with a hardwired shut-off output (`hardwiredShutOffOut`, `SM-PT-02`).
+             * Why: Mitigates `ccfSharedEcu` by supervising `HW-MCU` via cyclic SPI Q&A and power/reset
+             *      monitoring, capable of forcing `FullCutOff` even if the main MCU hangs (`EGAS SReq-07`).
+             * Links: Hosts `l3AsicScheduler` and `l3QnaTask` (`LC-06`); primary hardware mechanism
+             *        (`SM-HW-01`) in `PSM-05`; formally verified for power/clock/node independence in `VER-ARCH-02`.
+             * Limitations: Abstracts internal watchdog silicon architecture and reset-pin pulse timing.
              */
             :>> powerDomain = PowerDomainKind::vddL3Independent;
             :>> clockDomain = ClockDomainKind::clkL3Independent;
@@ -240,9 +318,14 @@ package EgasArch_Tv_Hardware {
 
         part <'HW-PWR'> powerStage {
             doc
-            /* Actuator power output stage (throttle H-Bridge driver + fuel injector cut-off
-             * switch). Implements a hardware AND-gate so either L2 ICO or L3 hardwired
-             * shut-off unconditionally de-energizes throttle and cuts fuel (SM-02~SM-05).
+            /* What: Actuator power output stage (`HW-PWR`, ASIL B, `vddPowerStage`,
+             *       `shutOffSwitchingTime = 5 ms`) combining throttle H-bridge driver and fuel
+             *       injector cut-off switches behind a hardware AND-gate.
+             * Why: Guarantees unconditional de-energization of throttle and fuel injectors whenever
+             *      either `l2IcoIn` or `l3ShutOffIn` is asserted, independently of MCU PWM control.
+             * Links: Allocated from `logicalEgasWb.ecu.l2Output`; active hardware reaction mechanism
+             *        (`SM-HW-02`) in `PSM-02`..`PSM-05`; verified in `VER-ARCH-01` and `VER-ARCH-02`.
+             * Limitations: Abstracts MOSFET/H-bridge thermal protection and dual-path latent fault testing.
              */
             attribute powerDomain : PowerDomainKind = PowerDomainKind::vddPowerStage;
             attribute asilCapability : AsilLevel = AsilLevel::B;
@@ -277,9 +360,14 @@ package EgasArch_Tv_Hardware {
 
         part <'HW-THR'> throttleHw {
             doc
-            /* Electronic throttle body hardware: DC motor actuator with mechanical return
-             * spring (default limp-home position when de-energized) and dual TPS1/TPS2
-             * sensors (fault target monitored by SM-03, SYSR-17).
+            /* What: Electronic throttle body hardware (`HW-THR`, ASIL B) integrating a DC motor
+             *       actuator with fail-safe mechanical return spring (`defaultMechanicalSpringReturn = true`)
+             *       and dual `TPS1`/`TPS2` position sensors.
+             * Why: Physically realizes `LC-THR` (`throttleValve`), ensuring safe limp-home closure
+             *      when de-energized by `powerStage` and redundant feedback for Level 2 monitoring.
+             * Links: Allocated from `logicalEgasWb.throttleValve`; connected via `powerStageToThrottle`
+             *        and `tpsAnalogBus`.
+             * Limitations: Fault-originating target excluded from `@EgasItemSafetyMechanism` tagging.
              */
             attribute asilCapability : AsilLevel = AsilLevel::B;
             attribute channelCount : Integer = 2;
@@ -302,8 +390,10 @@ package EgasArch_Tv_Hardware {
         connection <'BUS-CAN'> vehicleCanBus : PhysicalCommunicationChannel
             connect vehicleCanIn to mcu.canInterface {
             doc
-            /* Vehicle CAN bus carrying external ECU TorqueInterventionRequest frames
-             * encapsulated with CRC checksum and aliveCounter (SM-04, SYSR-08).
+            /* What: E2E-protected vehicle CAN bus (`transportDelay = 2 ms`, `frameCycleTime = 10 ms`)
+             *       carrying external ECU `TorqueInterventionRequest` frames with CRC and alive counter.
+             * Role: Active physical detection channel (`SM-CH-01`) in `PSM-04` and `SCN-SM04`.
+             * Limitations: Abstracts CAN bit-rate, arbitration priority, and bus-off recovery behavior.
              */
             :>> transportDelay = 2 [milli * s];
             :>> hasEndToEndProtection = true;
@@ -326,8 +416,10 @@ package EgasArch_Tv_Hardware {
         connection <'BUS-SPI'> spiQnaBus : PhysicalCommunicationChannel
             connect mcu.spiQnaPort to l3Asic.spiQnaPort {
             doc
-            /* Dedicated SPI link between mcu (L3_SW) and l3Asic (L3_MM) carrying
-             * QnaQuestion / QnaAnswer frames (SM-05).
+            /* What: Dedicated SPI link (`transportDelay = 1 ms`) connecting `mcu` (`L3_SW`) and
+             *       `l3Asic` (`L3_MM`) for cyclic `QnaQuestion` / `QnaAnswer` exchanges.
+             * Role: Active physical detection channel (`SM-CH-02`) in `PSM-05` and `SCN-SM05`.
+             * Limitations: Abstracts SPI clock frequency, chip-select framing, and DMA buffering.
              */
             :>> transportDelay = 1 [milli * s];
             :>> hasEndToEndProtection = false;

@@ -1,4 +1,11 @@
 package EgasArch_Ctx_Context {
+    doc
+    /* What: SPES 2020 Requirements Viewpoint operational context model defining the EGAS System of Interest (`egasContext.egas`), its 3 internal subsystems (`accelerationPedal`, `ecu`, `throttleValve`), 8 external boundary ports, 7 external actors, top-level vehicle/safe states, and context-level item flows aligned with EGAS v6.0 Fig 1.
+     * Why: Fixes the authoritative system boundary and subject targets (`egas`, `accelerationPedal`, `ecu`, `throttleValve`) inherited by all requirements, use cases, functional models, and logical black-box/white-box architectures.
+     * Traceability: Uses signals from `EgasArch_Common_Signals` and behavior from `03_4_Beh_Behavior`; subsetted directly by `01_Lbb_Logical::logicalEgasBb` and referenced as `subject` across `01_Requirements` and `05_VandV`.
+     * Tooling: Exposed by `VW-01` (`egasContextBoundaryView`) as the primary system-context interconnection diagram and System Composer root boundary.
+     * Limitations: Models runtime operational context only (no maintenance/manufacturing enabling systems); ignition switch (Terminal 15) is abstracted as events on `EgasBehavior` rather than a dedicated boundary port.
+     */
     private import EgasArch_Common_Signals::*;
     private import EgasArch_Needs_Stakeholder::Driver;
     private import EgasArch_Beh_Behavior::*;
@@ -8,21 +15,27 @@ package EgasArch_Ctx_Context {
 
     port def DriverPedalActuationPort {
         doc
-        /* Driver physical actuation -> AccelerationPedal (mechanical/human input) */
+        /* What: Boundary port receiving mechanical accelerator pedal actuation from `driver` into `accelerationPedal`.
+         * Role: System-boundary driver propulsion input (conjugated on `Driver`).
+         * Limitations: Captures pedal travel signal only; physical pedal force feedback is omitted.
+         */
         in item actuation : DriverPedalActuation;
     }
 
     port def AccelerationInputPort {
         doc
-        /* Internal EGAS: AccelerationPedal -> EngineControlUnit (PVS1, PVS2) */
+        /* What: Internal EGAS port carrying dual-channel pedal position (`PVS1`, `PVS2`) from `accelerationPedal` to `ecu`.
+         * Role: Internal subsystem interface enabling L1/L2 pedal plausibility checks (EGAS SReq-01).
+         * Limitations: Logical signal port; electrical wiring and ADC conversion are modeled in `01_egasarch_Tv_hardware`.
+         */
         in item pedalPosition : AccelerationPedalPosition;
     }
 
     port def ThrottleControlPort {
         doc
-        /* ECU와 스로틀 밸브 간 제어 명령 및 이중 위치 센서(TPS1/TPS2) 피드백 포트.
-         * (추후 Common_Signals에 ThrottleCommand / ThrottlePosition 추가 시 item 바인딩)
-         * Internal EGAS: EngineControlUnit <-> ThrottleValve (actuator drive & TPS1/TPS2 feedback)
+        /* What: Bidirectional internal EGAS port between `ecu` and `throttleValve` carrying `out command` (`ThrottleControlCommand`) and `in feedback` (`TPS1`/`TPS2`).
+         * Role: Unifies throttle actuator drive and redundant position feedback across the ECU–ThrottleValve boundary.
+         * Limitations: Logical interface; physical H-bridge drive and analog TPS lines are separated in `01_egasarch_Tv_hardware`.
          */
         out item command : ThrottleControlCommand;
         in item feedback : ThrottlePositionFeedback;
@@ -30,70 +43,127 @@ package EgasArch_Ctx_Context {
 
     port def CruiseControlPort {
         doc
-        /* 크루즈 컨트롤 레버(옵션) 입력 포트 (EGAS v6.0 Fig 1).
-         * External: Cruise Control Lever (opt) -> EngineControlUnit
+        /* What: Boundary port receiving optional cruise control lever requests from `ccLever` into `ecu` (EGAS v6.0 Fig 1).
+         * Role: Carries nominal cruise demand and cancellation inputs for arbitration and L2 plausibility checks.
+         * Limitations: Optional actor interface (`ccLever [0..1]`); stalk hardware diagnostics are abstracted.
          */
         in item ccRequest : CruiseControlRequest;
     }
 
     port def DriverBrakeActuationPort {
         doc
-        /* 운전자가 브레이크 페달을 물리적으로 조작하는 인터페이스. */
+        /* What: Context-level mechanical interface from `driver` to the external `brake` system.
+         * Role: Models driver brake-pedal input preceding `BrakePedalPosition` in `UC2` (`overrideTorqueOnBrake`).
+         * Limitations: External to the EGAS SoI boundary; hydraulic braking mechanics are out of scope.
+         */
         in item actuation : DriverBrakeActuation;
     }
 
     port def BrakeInputPort {
         doc
-        /* External: Brake -> EngineControlUnit */
+        /* What: Boundary port receiving redundant brake pressure and switch signals (`BrakePedalPosition`) from `brake` into `ecu`.
+         * Role: Triggers brake override (`UC2`, `Shr-05`) and brake-switch fault detection (`SYSR-18`).
+         * Limitations: Logical interface; discrete stop-light vs. brake-test wiring redundancy is abstracted.
+         */
         in item brakePosition : BrakePedalPosition;
     }
 
     port def SensorInputPort {
         doc
-        /* External: Engine / Additional Torque-Affecting Sensors -> EngineControlUnit */
+        /* What: Boundary port receiving physical engine sensor data (`engineSpeed`, `intakeAirMassFlow`) from `engine` into `ecu`.
+         * Role: Feeds independent L2 actual-torque estimation, TPS plausibility, and fuel/air control.
+         * Limitations: Groups multiple torque-affecting engine sensors into a single logical port.
+         */
         in item engineSensor : EngineSensorData;
     }
 
     port def TorqueInterventionPort {
         doc
-        /* External: Add. ECU (TCU, ESP, AC, etc.) -> EngineControlUnit */
+        /* What: Boundary port receiving E2E-protected `TorqueInterventionRequest` messages from external ECUs (TCU, ESP, AC) into `ecu`.
+         * Role: Supports nominal torque reduction (`UC3`) and safety fault inhibition (`UC4`, `SM-04`).
+         * Limitations: Deployed onto `vehicleCanBus` in TV; bus arbitration and frame filtering are modeled in `04_Physical`.
+         */
         in item torqueRequest : TorqueInterventionRequest;
     }
 
     port def AirIntakePort {
         doc
-        /* External: ThrottleValve -> Engine (air path) */
+        /* What: Boundary port outputting regulated `IntakeAirFlow` from `throttleValve` to `engine`.
+         * Role: Air-path propulsion output observed at the EGAS system boundary.
+         * Limitations: Physical manifold pressure and air-fuel stoichiometry are outside the port contract.
+         */
         out item airFlow : IntakeAirFlow;
     }
 
     port def FuelCommandPort {
         doc
-        /* External: EngineControlUnit -> Fuel Injection / Ignition System */
+        /* What: Boundary port outputting `FuelIgnitionCommand` from `ecu` to `fuelSystem`.
+         * Role: Carries nominal injection/ignition commands as well as Stage 2 ICO and Stage 3 FullCutOff deactivation.
+         * Limitations: Abstracts multi-cylinder injector driver channels into one logical port.
+         */
         out item fuelCommand : FuelIgnitionCommand;
     }
 
     port def DashboardPort {
         doc
-        /* External: EngineControlUnit -> Dashboard HMI (EGAS_e52 optical driver warning) */
+        /* What: Boundary port outputting optical `DashboardWarning` signals from `ecu` to `dashboard` HMI (EGAS_e52).
+         * Role: Ensures driver notification during safe-state transitions (`UC_Common`, `SYSR-03`).
+         * Limitations: Logical boolean warning interface; CAN cluster message formatting is abstracted.
+         */
         out item warning : DashboardWarning;
     }
 
     // Top-level Vehicle States (SafeState imported from FunctionalSafetySemanticLibrary::Types)
-    state def OffState;
-    state def DrivingState;
-    state def TorqueLimited :> SafeState; // 1단계: 제어 가능한 출력/토크 제한 주행
-    state def FuelCutOff :> SafeState; // 2단계: 추진력 차단 (연료 분사 차단 ICO 등)
-    state def FullCutOff :> SafeState; // 3단계: 출력단 완전 차단 / 엔진 정지 / 시동 차단
+    state def OffState {
+        doc
+        /* What: Top-level vehicle/EGAS inactive state (ignition off, engine stopped).
+         * Role: Initial and ignition-off termination state of `EgasBehavior`.
+         */
+    }
+    state def DrivingState {
+        doc
+        /* What: Top-level nominal operational state covering fault-free driver demand, external torque reduction, and brake override.
+         * Role: Expected operating state for `UC1`–`UC3` and `VER-NOM-01`.
+         */
+    }
+    state def TorqueLimited :> SafeState {
+        doc
+        /* What: Stage 1 ISO 26262 Safe State (`SafeState` specialization) providing controllable limp-home or torque-limited propulsion.
+         * Role: Target safe state for `SM-01`, `SM-02`, and `SM-04` (`limpHomeTorqueLimit`).
+         */
+    }
+    state def FuelCutOff :> SafeState {
+        doc
+        /* What: Stage 2 ISO 26262 Safe State (`SafeState` specialization) cutting off fuel injection (irreversible ICO) when air-path control is lost.
+         * Role: Target safe state for `SM-03` (`FSR-05`, `SYSR-09`) with throttle actuator de-energized.
+         */
+    }
+    state def FullCutOff :> SafeState {
+        doc
+        /* What: Stage 3 ISO 26262 Safe State (`SafeState` specialization) enforcing independent hardware power-output-stage shut-off and engine stop/lockout.
+         * Role: Target safe state for `SM-05` (`FSR-07`, `SYSR-04`) driven by independent L3 controller monitoring.
+         */
+    }
 
     // System Context Usage (EGAS-System + External Environment, EGAS v6.0 Fig 1)
     part egasContext {
         doc
-        /* System context aligned with EGAS v6.0 Fig 1: EGAS-System boundary and its external actors. */
+        /* What: Operational system context aligned with EGAS v6.0 Fig 1, connecting the EGAS System of Interest (`egas`) to 7 external actors via 9 typed context-level item flows.
+         * Why: Establishes a single unambiguous boundary shared across Requirements, Functional, and Logical viewpoints.
+         * Links: Exposed in `VW-01`; referenced by all RV requirements, scenarios, and `01_Lbb_Logical`.
+         * Tooling: Root structural container for `InterconnectionView` (`VW-01`) and System Composer context import.
+         * Limitations: Excludes non-runtime actors (diagnostic testers, calibration tools) and ambient environmental disturbances.
+         */
 
         // System of Interest: EGAS-System (EGAS v6.0 Fig 1 dashed boundary)
         part egas {
             doc
-            /* EGAS v6.0 Fig 1 기준 시스템 경계: accelerationPedal, ecu, throttleValve 3개 서브시스템으로 구성된다. */
+            /* What: System of Interest (SoI) matching the EGAS v6.0 Fig 1 dashed boundary, exposing 8 external ports and composed of 3 internal subsystems (`accelerationPedal`, `ecu`, `throttleValve`) plus observable fault events and `EgasBehavior`.
+             * Why: Defines the authoritative black-box boundary and Layer-0 subject for system-level requirements, scenarios, and V&V.
+             * Links: Subsetted by `logicalEgasBb` (`01_Lbb_Logical`) and `logicalEgasWb` (`02_Lwb_Logical`); subject of `SG-01`, `Shr-01`–`05`, `SYSR-10/12/14/15`, `UC1`–`UC5`, `val-*`, and `VER-SM01/03/NOM-01`.
+             * Tooling: Top-level structural anchor for end-to-end RV→FV→LV→V&V traceability.
+             * Limitations: Internal ECU 3-level decomposition (`L1`/`L2`/`L3`) is intentionally deferred to `02_EgasArch_Lwb_Logical`.
+             */
 
             // System Boundary Ports
             port driverPedalInput : DriverPedalActuationPort;
@@ -108,17 +178,27 @@ package EgasArch_Ctx_Context {
             // Internal Subsystems (EGAS_e75~e77)
             part accelerationPedal {
                 doc
-                /* EGAS 내부 서브시스템 (EGAS_e75, SReq-01): 운전자의 가속 조작을 이중 채널(PVS1/PVS2) 신호로 ECU에 전달한다. */
+                /* What: Internal EGAS subsystem (`EGAS_e75`, SReq-01) transducing mechanical driver pedal actuation into redundant dual-channel `PVS1`/`PVS2` signals for the ECU.
+                 * Why: Isolated as an SoI subsystem because EGAS v6.0 allocates `FSR-01` and `SYSR-16` directly to the pedal sensor assembly.
+                 * Links: Subject of `FSR-01` and `SYSR-16`; refined by `LC-PED` (`02_Lwb_Logical`) and deployed to `pedalHw` (`01_Tv_hardware`).
+                 * Limitations: Abstracts sensor technology (Hall-effect vs. potentiometer) and mechanical pedal ergonomics.
+                 */
                 port driverInput : DriverPedalActuationPort;
                 port pedalOutput : ~AccelerationInputPort;
             }
 
             part ecu {
                 doc
-                /* EGAS 내부 서브시스템 (EGAS_e76, SReq-03~07): 3-Level 모니터링(L1/L2/L3) 및 토크 제어를 수행하는 엔진 제어기. */
+                /* What: Internal EGAS Engine Control Unit subsystem (`EGAS_e76`, SReq-03–07) performing torque arbitration, diagnostics, and 3-Level Monitoring (L1/L2/L3).
+                 * Why: Primary computation and safety-reaction subsystem hosting most technical safety requirements and ECU-scoped verifications.
+                 * Links: Subject of `FSR-03`–`07`, ECU-scoped `SYSR`s, and `VER-SM02/04/05`; decomposed into `LC-01`–`06` in `02_Lwb_Logical`.
+                 * Limitations: Physical separation between main `mcu`, `l3Asic`, and `powerStage` is deferred to `04_Physical`.
+                 */
                 port torqueMonitor {
                     doc
-                    /* ECU 내부 감시 포트. 감시 토크 값 및 초과 판정 상태를 노출하며 egasContext의 외부 connect 대상이 아니다. */
+                    /* What: Internal ECU observability port exposing `TorqueMonitorStatus` (permissible vs. actual torque and excess flag).
+                     * Role: Supports internal monitoring observation and Simulink logging; intentionally not connected to external actors in `egasContext`.
+                     */
                     out item monitorStatus : TorqueMonitorStatus;
                 }
                 port accelerationInput : AccelerationInputPort;
@@ -133,7 +213,11 @@ package EgasArch_Ctx_Context {
 
             part throttleValve {
                 doc
-                /* EGAS 내부 서브시스템 (EGAS_e77, SReq-02): ECU 명령으로 흡기 공기량을 제어하고 이중 위치 센서(TPS1/TPS2)를 피드백한다. */
+                /* What: Internal EGAS subsystem (`EGAS_e77`, SReq-02) actuating intake airflow per ECU commands and returning redundant dual-channel `TPS1`/`TPS2` feedback.
+                 * Why: Isolated as an SoI subsystem because EGAS v6.0 allocates `FSR-02` and `SYSR-17` directly to the throttle valve assembly.
+                 * Links: Subject of `FSR-02` and `SYSR-17`; refined by `LC-THR` (`02_Lwb_Logical`) and deployed to `throttleHw` (`01_Tv_hardware`).
+                 * Limitations: Mechanical return-spring limp-home dynamics are modeled in `01_Tv_hardware` and external Simulink plant models.
+                 */
                 port throttleControl : ~ThrottleControlPort;
                 port airIntake : AirIntakePort;
             }
@@ -167,27 +251,37 @@ package EgasArch_Ctx_Context {
 
         part ccLever [0..1] {
             doc
-            /* 크루즈 컨트롤 조작 레버 (옵션, EGAS v6.0 Fig 1). */
+            /* What: Optional external cruise control lever actor (EGAS v6.0 Fig 1).
+             * Role: Supplies `CruiseControlRequest` inputs to `egas.cruiseControlInput` in `UC2` and `UC5`.
+             * Limitations: Multiplicity `[0..1]` reflects vehicle variants without cruise control.
+             */
             port ccOutput : ~CruiseControlPort;
         }
 
         part brake {
             doc
-            /* 제동 의지를 ECU에 전달하는 브레이크 시스템/스위치 (EGAS v6.0 Fig 1). */
+            /* What: External vehicle brake system/switch actor converting driver brake actuation into `BrakePedalPosition` (EGAS v6.0 Fig 1).
+             * Role: Provides redundant brake-intent signals for `UC2` brake override and `SYSR-18` plausibility checks.
+             * Limitations: External to EGAS; hydraulic braking deceleration mechanics are not modeled.
+             */
             port driverInput : DriverBrakeActuationPort;
             port brakeOutput : ~BrakeInputPort;
         }
 
         part externalEcu {
             doc
-            /* 외부 제어기(TCU, ESP, AC 등)로 ECU에 토크 개입을 요청한다 (EGAS v6.0 Fig 1). */
+            /* What: External vehicle ECU actor (e.g., TCU, ESP, AC, ACC) issuing torque intervention requests over CAN (EGAS v6.0 Fig 1).
+             * Role: Source of nominal torque reductions (`UC3`) and faulty torque-increasing requests (`UC4`, `FLT-05`).
+             * Limitations: Aggregates all requesting vehicle ECUs into a single context actor.
+             */
             port requestOutput : ~TorqueInterventionPort;
         }
 
         part engine {
             doc
-            /* 추가 토크 영향 센서(엔진 회전수, 부하 등) 정보를 ECU에 전달하고 스로틀 밸브로부터 흡기 공기를 받는 물리적 엔진
-             * (EGAS v6.0 Fig 1: Add. Sensors/Components + Combustion Engine).
+            /* What: External combustion engine and torque-affecting sensor actor receiving `IntakeAirFlow` and supplying `EngineSensorData` (EGAS v6.0 Fig 1).
+             * Role: Closes the physical air-path plant loop at the EGAS system boundary.
+             * Limitations: Thermodynamic combustion dynamics reside in external Simulink plant models.
              */
             port sensorOutput : ~SensorInputPort;
             port airInput : ~AirIntakePort;
@@ -195,13 +289,19 @@ package EgasArch_Ctx_Context {
 
         part fuelSystem {
             doc
-            /* ECU의 연료 분사·점화 명령을 받는 외부 액추에이터 시스템 (EGAS v6.0 Fig 1). */
+            /* What: External fuel injection and ignition actuator system receiving `FuelIgnitionCommand` from `ecu` (EGAS v6.0 Fig 1).
+             * Role: Executes nominal fuel/ignition delivery as well as Stage 2 ICO and Stage 3 FullCutOff propulsion cut-off.
+             * Limitations: Individual fuel injectors and ignition coils are abstracted into one external actor.
+             */
             port commandInput : ~FuelCommandPort;
         }
 
         part dashboard {
             doc
-            /* ECU의 경고 상태를 운전자에게 광학적으로 표시한다 (EGAS_e52). */
+            /* What: External instrument cluster HMI actor displaying optical `DashboardWarning` alerts to the driver (EGAS_e52).
+             * Role: Sink for driver fault notification during `UC_Common` safe-state transitions.
+             * Limitations: Optical warning only; audible/haptic warnings are not modeled.
+             */
             port warningInput : ~DashboardPort;
         }
 

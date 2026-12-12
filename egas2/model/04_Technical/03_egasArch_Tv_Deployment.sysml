@@ -1,12 +1,26 @@
 package EgasArch_Tv_Deployment {
     doc
-    /* SPES 2020 Technical Viewpoint - Viewpoint Mapping & Physical SM Deployment
-     * (Section 7.3 Mapping between Viewpoints).
-     * Allocates LV logical components and channels onto TV execution tasks, physical
-     * hardware nodes, and communication resources; maps each LogicalSafetyMechanism
-     * strictly to the active physical Detection -> Reaction -> SafeState elements
-     * (excluding generic host nodes and fault targets); and closes the Reasoner
-     * verification chain for CCF/FFI independence.
+    /* What: SPES 2020 Technical Viewpoint — Viewpoint Mapping & Physical Safety Mechanism
+     *       Deployment (Section 7.3), allocating logical components and channels onto execution
+     *       tasks, hardware nodes, and physical buses, deploying `PSM-01` through `PSM-05`,
+     *       closing `indepL2FromL1` / `indepL3FromL1L2` FFI satisfactions, and linking
+     *       `PSM-01`..`05` to `FLT-01`..`06` via `#MitigatesFault`.
+     * Why: Bridges the hardware-independent Logical Viewpoint (`03_Logical`) to the concrete
+     *      Technical Platform (`04_Physical`), isolating exclusively active Detection -> Reaction
+     *      -> SafeState physical elements per safety mechanism chain for ISO 26262 auditability.
+     * Traceability:
+     *   - Upstream: Allocates `LC-01`..`LC-06`, `LC-PED`, `LC-THR`, `l2MonitorSud`, and 5 logical
+     *               channels from `EgasArch_Lwb_Logical` / `EgasArch_Lwb_L2Monitor` onto
+     *               `EgasArch_Tv_Tasks` and `EgasArch_Tv_Hardware`; refines `LSM-01`..`05` and
+     *               `ccfSharedEcu`; satisfies `indepL2FromL1` and `indepL3FromL1L2`.
+     *   - Downstream: Referenced 1:1 by `SCN-SM01`..`05` in `EgasArch_Tv_Scenarios` and
+     *                 `VER-SM01`..`05` / `VER-ARCH-02` in `EgasArch_Ver_Verification`; exposed in
+     *                 `VW-08`, `VW-09`, and `VW-12`.
+     * Tooling: Uses `PhysicalSafetyMechanismDeployment`, `@EgasItemSafetyMechanism`, and
+     *          `#MitigatesFault` so SysML v2 reasoners can verify 100% fault coverage and
+     *          active-element isolation without generic host-node pollution.
+     * Limitations: Formal FFI/CCF independence predicates are evaluated in `VER-ARCH-02` rather
+     *              than asserted as axioms here; memory-region and AUTOSAR ECUC mappings are omitted.
      */
     private import Allocations::*;
     private import ModelingMetadata::*;
@@ -72,6 +86,14 @@ package EgasArch_Tv_Deployment {
     // Reaction / Safe-State elements per SM chain.
     // =========================================================================
     occurrence def PhysicalSafetyMechanismDeployment {
+        doc
+        /* What: Reusable physical deployment record binding a `LogicalSafetyMechanism` to
+         *       its active physical `detectionTasks`, `reactionTasks`, `safetyHwMechanisms`,
+         *       `safetyPorts`, and `safetyChannels`.
+         * Role: Instantiated by `PSM-01`..`PSM-05` to enforce strict active-element isolation
+         *       (excluding generic host nodes and fault-originating targets).
+         * Limitations: Structural deployment inventory only; timing values are computed in `04_Tv_Scenarios`.
+         */
         ref logicalSm : LogicalSafetyMechanism [1];
         ref action detectionTasks : ExecutionTask [1..*];
         ref action reactionTasks : ExecutionTask [0..*];
@@ -82,9 +104,15 @@ package EgasArch_Tv_Deployment {
 
     occurrence <'PSM-01'> psm01_PedalPlausibilityLimpHome : PhysicalSafetyMechanismDeployment {
         doc
-        /* SM-01: PVS plausibility detection & limp-home reaction executed by
-         * l1InputDiagnostics / l1Control inside l1ControlTask over pvsAnalogBus.
-         * Host MCU and fault-originating pedalHw are excluded.
+        /* What: Physical deployment of `LSM-01` (`PSM-01`): `PVS1`/`PVS2` plausibility detection
+         *       and limp-home torque limitation executed by `l1ControlTask` over `pvsAnalogBus`.
+         * Why: Maps Level 1 pedal-fault containment onto concrete physical software and ADC
+         *      resources while excluding the generic host `mcu` and fault-originating `pedalHw`.
+         * Links: Refines `lsm01_PedalPlausibilityLimpHome`; mitigates `faultPvsDeviation` (`FLT-01`);
+         *        exercised by `SCN-SM01` and verified by `VER-SM01`.
+         * Tooling: Tagged with `@EgasItemSafetyMechanism` (`MonitoringLevel::L1`, `deploymentChain`).
+         * Limitations: Single-task detection and reaction (`l1ControlTask`); relies on `PSM-02`
+         *              as independent Level 2 backup if Level 1 software fails.
          */
         ref :>> logicalSm = lsm01_PedalPlausibilityLimpHome;
         ref action :>> detectionTasks = l1ControlTask;
@@ -110,8 +138,15 @@ package EgasArch_Tv_Deployment {
 
     occurrence <'PSM-02'> psm02_TorqueMonitoringSafeState : PhysicalSafetyMechanismDeployment {
         doc
-        /* SM-02: L2 torque excess detection (l2MonitorTask) and safe-state reaction
-         * (l2ReactionOutputTask -> powerStage). Host MCU is excluded.
+        /* What: Physical deployment of `LSM-02` (`PSM-02`): Level 2 torque-excess detection
+         *       (`l2MonitorTask`) and safe-state reaction (`l2ReactionOutputTask` -> `powerStage`)
+         *       over `pvsAnalogBus`, `engineSensorBus`, and `mcuToPowerStageCtrl`.
+         * Why: Realizes continuous Level 2 functional monitoring and safe-state actuation across
+         *      higher-priority MCU tasks and the actuator power stage while excluding generic `mcu`.
+         * Links: Refines `lsm02_TorqueMonitoringSafeState`; mitigates `faultTorqueExcess` (`FLT-02`);
+         *        exercised by `SCN-SM02` and verified by `VER-SM02`.
+         * Tooling: Tagged with `@EgasItemSafetyMechanism` (`MonitoringLevel::L2`, `deploymentChain`).
+         * Limitations: Shares `HW-MCU` with Level 1; spatial isolation relies on MPU (`VER-ARCH-02`).
          */
         ref :>> logicalSm = lsm02_TorqueMonitoringSafeState;
         ref action :>> detectionTasks = l2MonitorTask;
@@ -141,9 +176,16 @@ package EgasArch_Tv_Deployment {
 
     occurrence <'PSM-03'> psm03_ThrottleActuatorIcoEscalation : PhysicalSafetyMechanismDeployment {
         doc
-        /* SM-03: TPS/actuator fault detection (l2MonitorTask via tpsAnalogBus) and
-         * irreversible ICO reaction (l2ReactionOutputTask -> l2IcoOut -> l2IcoLine ->
-         * powerStage). Host MCU and fault-originating throttleHw are excluded.
+        /* What: Physical deployment of `LSM-03` (`PSM-03`): TPS/actuator fault detection
+         *       (`l2MonitorTask` via `tpsAnalogBus`) and irreversible ICO reaction
+         *       (`l2ReactionOutputTask` -> `mcu.l2IcoOut` -> `l2IcoLine` -> `powerStage`).
+         * Why: Establishes a dedicated hardwired Stage 2 ICO path from Level 2 reaction to the
+         *      power stage, excluding generic `mcu` and fault-originating `throttleHw`.
+         * Links: Refines `lsm03_ThrottleActuatorIcoEscalation`; mitigates `faultTpsPlausibility`
+         *        (`FLT-03`) and `faultThrottleActuatorStuck` (`FLT-04`); exercised by `SCN-SM03`
+         *        and verified by `VER-SM03`.
+         * Tooling: Tagged with `@EgasItemSafetyMechanism` (`MonitoringLevel::L2`, `actuatorPlausibility`).
+         * Limitations: Relies on `HW-MCU` liveness for `l2IcoOut` assertion; MCU hang is covered by `PSM-05`.
          */
         ref :>> logicalSm = lsm03_ThrottleActuatorIcoEscalation;
         ref action :>> detectionTasks = l2MonitorTask;
@@ -175,9 +217,15 @@ package EgasArch_Tv_Deployment {
 
     occurrence <'PSM-04'> psm04_ExternalAndInputProtection : PhysicalSafetyMechanismDeployment {
         doc
-        /* SM-04: External CAN torque-request CRC/alive/timeout check (vehicleCanBus +
-         * l2MonitorTask) and inhibition/safe-state reaction (l2ReactionOutputTask ->
-         * powerStage). Host MCU is excluded.
+        /* What: Physical deployment of `LSM-04` (`PSM-04`): external CAN torque-request
+         *       CRC/alive/timeout validation (`vehicleCanBus` + `l2MonitorTask`) and inhibition/
+         *       safe-state reaction (`l2ReactionOutputTask` -> `powerStage`).
+         * Why: Maps external ECU bus-fault detection and containment onto concrete CAN and
+         *      Level 2 task resources while excluding the generic `mcu` host.
+         * Links: Refines `lsm04_ExternalAndInputProtection`; mitigates `faultExternalCan` (`FLT-05`);
+         *        exercised by `SCN-SM04` and verified by `VER-SM04`.
+         * Tooling: Tagged with `@EgasItemSafetyMechanism` (`MonitoringLevel::L2`, `externalRequestProtection`).
+         * Limitations: Abstracts CAN controller hardware mailbox filtering and bus-off diagnostics.
          */
         ref :>> logicalSm = lsm04_ExternalAndInputProtection;
         ref action :>> detectionTasks = l2MonitorTask;
@@ -204,9 +252,15 @@ package EgasArch_Tv_Deployment {
 
     occurrence <'PSM-05'> psm05_L3ControllerMonitoringShutOff : PhysicalSafetyMechanismDeployment {
         doc
-        /* SM-05: Independent L3 Q&A monitoring (l3Asic + l3QnaTask via spiQnaBus) and
-         * pure hardware shut-off reaction (hardwiredShutOffOut -> l3ShutOffLine ->
-         * powerStage), bypassing the faulty MCU entirely.
+        /* What: Physical deployment of `LSM-05` (`PSM-05`): independent Level 3 Q&A monitoring
+         *       (`l3Asic` + `l3QnaTask` over `spiQnaBus`) and pure hardware shut-off reaction
+         *       (`l3Asic.hardwiredShutOffOut` -> `l3ShutOffLine` -> `powerStage`).
+         * Why: Bypasses the main MCU completely on controller integrity failure, delivering
+         *      hardware-independent Stage 3 `FullCutOff` (`reactionTasks` intentionally empty).
+         * Links: Refines `lsm05_L3ControllerMonitoringShutOff`; mitigates `faultControllerIntegrity`
+         *        (`FLT-06`) and `ccfSharedEcu`; exercised by `SCN-SM05` and verified by `VER-SM05`.
+         * Tooling: Tagged with `@EgasItemSafetyMechanism` (`MonitoringLevel::L3`, `watchdog`).
+         * Limitations: Assumes `powerStage` hardware AND-gate remains intact under MCU failure.
          */
         ref :>> logicalSm = lsm05_L3ControllerMonitoringShutOff;
         ref action :>> detectionTasks = l3QnaTask;

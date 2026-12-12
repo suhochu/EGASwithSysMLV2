@@ -1,13 +1,24 @@
 package EgasArch_Tv_Scenarios {
     doc
-    /* SPES 2020 Technical Viewpoint - End-to-End Safety Mechanism Operational Scenarios
-     * (SM-01 ~ SM-05).
-     * Models concrete Fault -> Detection -> Reaction -> SafeState timelines strictly
-     * aligned 1:1 with the active SM elements deployed in EgasArch_Tv_Deployment
-     * (PSM-01 ~ PSM-05) to compute worst-case FDTI, FRTI, and FTTI.
-     * Directly serves:
-     *   - EgasArch_Ver_Verification (executable PassIf verdict cases VER-SM01 ~ VER-SM05)
-     *   - MathWorks Simulink Test (5 Fault Injection Test Sequences for SM-01 ~ SM-05).
+    /* What: SPES 2020 Technical Viewpoint — End-to-End Safety Mechanism Operational Scenarios
+     *       (`SCN-SM01` through `SCN-SM05`) specializing the reusable `SafetyMechanismScenario`
+     *       contract to compute analytical worst-case FDTI, FRTI, and FTTI for each deployed
+     *       safety mechanism (`PSM-01`..`PSM-05`).
+     * Why: Links physical hardware delays (`transportDelay`, `shutOffSwitchingTime`), periodic
+     *      task cadences (`period`), and catalog debounce thresholds into deterministic
+     *      Fault -> Detection -> Reaction -> SafeState timelines prior to MIL/SIL execution.
+     * Traceability:
+     *   - Upstream: Binds 1:1 to `PSM-01`..`05` (`EgasArch_Tv_Deployment`), `FLT-01`..`06`
+     *               (`EgasArch_Common_Faults`), hardware delays (`EgasArch_Tv_Hardware`), task
+     *               periods (`EgasArch_Tv_Tasks`), and catalog limits (`EgasArch_Common_Catalog_*`).
+     *   - Downstream: Instantiated directly by executable `PassIf` verification cases
+     *                 `VER-SM01`..`VER-SM05` in `EgasArch_Ver_Verification` and exposed in `VW-11`
+     *                 for MathWorks Simulink Test fault-injection sequence generation.
+     * Tooling: Evaluates closed-form `measuredFdti`, `measuredFrti`, and `measuredFtti` expressions
+     *          directly in SysML v2 so static reasoners and Simulink Test share identical stimuli
+     *          and timing budgets.
+     * Limitations: Uses deterministic worst-case additive latency bounds and representative single-point
+     *              injected fault stimuli rather than continuous-time plant dynamics or stochastic jitter.
      */
     private import ScalarValues::*;
     private import SI::*;
@@ -29,7 +40,13 @@ package EgasArch_Tv_Scenarios {
     // =========================================================================
     action def SafetyMechanismScenario {
         doc
-        /* Common fault-injection scenario contract for SM-01 ~ SM-05. */
+        /* What: Abstract fault-injection scenario contract shared by `SCN-SM01`..`SCN-SM05`,
+         *       binding `deployedSm`, `injectedFault`, `targetSafeState`, confirmation flags,
+         *       and `measuredFtti = measuredFdti + measuredFrti`.
+         * Role: Guarantees uniform output signatures consumed by `VER-SM01`..`VER-SM05` and
+         *       MathWorks Simulink Test harness generators.
+         * Limitations: Models single-fault injection sequences; multi-fault cascading is excluded.
+         */
         ref deployedSm : PhysicalSafetyMechanismDeployment [1];
         ref injectedFault : SafetyFault [1..*];
         ref state targetSafeState : SafeState [1];
@@ -46,8 +63,11 @@ package EgasArch_Tv_Scenarios {
     // =========================================================================
     action def <'SCN-SM01'> Sm01PedalFaultScenario :> SafetyMechanismScenario {
         doc
-        /* SM-01 (FSR-01, SYSR-05, SYSR-06, SYSR-16):
-         * PVS1/PVS2 deviation (15% > 5%) -> FDTI = 61 ms, FRTI = 10 ms, FTTI = 71 ms <= 1000 ms.
+        /* What: Fault-injection scenario for `PSM-01` injecting a 15% `PVS1`/`PVS2` deviation
+         *       (> `pvsDeviationLimit` 5%) and verifying `TorqueLimited` entry with
+         *       `FDTI = 61 ms`, `FRTI = 10 ms`, `FTTI = 71 ms <= sg01Ftti`.
+         * Role: Drives `VER-SM01` (`FSR-01`, `SYSR-05`, `SYSR-06`, `SYSR-16`) and Simulink Test Sequence 1.
+         * Limitations: Uses static `deliveredTorque = 45 N*m` rather than closed-loop engine plant feedback.
          */
         ref :>> deployedSm = psm01_PedalPlausibilityLimpHome;
         ref :>> injectedFault = faultPvsDeviation;
@@ -85,9 +105,11 @@ package EgasArch_Tv_Scenarios {
     // =========================================================================
     action def <'SCN-SM02'> Sm02TorqueExcessScenario :> SafetyMechanismScenario {
         doc
-        /* SM-02 (FSR-06, SYSR-01~03, SUD-L2-01~03):
-         * Actual torque (180 N*m) > permissible torque (120 N*m) persisted >= 100 ms ->
-         * FDTI = 111 ms, FRTI = 15 ms, FTTI = 126 ms <= 1000 ms.
+        /* What: Fault-injection scenario for `PSM-02` injecting actual torque (180 N*m) exceeding
+         *       permissible torque (120 N*m) past `sudConfirmationTime` (100 ms), computing
+         *       `FDTI = 111 ms`, `FRTI = 15 ms`, `FTTI = 126 ms <= sg01Ftti`.
+         * Role: Drives `VER-SM02` (`FSR-06`, `SYSR-01`..`03`, `SUD-L2-01`..`03`) and Simulink Test Sequence 2.
+         * Limitations: Treats `opticalWarningIssued` as a constant Boolean true flag.
          */
         ref :>> deployedSm = psm02_TorqueMonitoringSafeState;
         ref :>> injectedFault = faultTorqueExcess;
@@ -125,8 +147,12 @@ package EgasArch_Tv_Scenarios {
     // =========================================================================
     action def <'SCN-SM03'> Sm03ThrottleActuatorFaultScenario :> SafetyMechanismScenario {
         doc
-        /* SM-03 (FSR-02, FSR-05, SYSR-07, SYSR-09, SYSR-17, SYSR-21, SUD-L2-04, SUD-L2-06):
-         * Stuck throttle deviation (25% > 7%) -> FDTI = 61 ms, FRTI = 16 ms, FTTI = 77 ms <= 1000 ms.
+        /* What: Fault-injection scenario for `PSM-03` injecting a stuck throttle deviation (25% > 7%)
+         *       and verifying escalation to `FuelCutOff` (ICO) with `FDTI = 61 ms`, `FRTI = 16 ms`,
+         *       `FTTI = 77 ms <= sg01Ftti`.
+         * Role: Drives `VER-SM03` (`FSR-02`, `FSR-05`, `SYSR-07`, `SYSR-09`, `SYSR-17`, `SYSR-21`,
+         *       `SUD-L2-04`, `SUD-L2-06`) and Simulink Test Sequence 3.
+         * Limitations: Abstracts mechanical spring-return settling time after `powerStage` cut-off.
          */
         ref :>> deployedSm = psm03_ThrottleActuatorIcoEscalation;
         ref :>> injectedFault = (faultTpsPlausibility, faultThrottleActuatorStuck);
@@ -169,9 +195,13 @@ package EgasArch_Tv_Scenarios {
     // =========================================================================
     action def <'SCN-SM04'> Sm04ExternalRequestFaultScenario :> SafetyMechanismScenario {
         doc
-        /* SM-04 (FSR-03, FSR-04, SYSR-08, SYSR-18, SUD-L2-05):
-         * External ECU alive-counter timeout (120 ms > 100 ms) ->
-         * FDTI = 112 ms, FRTI = 15 ms, FTTI = 127 ms <= 1000 ms.
+        /* What: Fault-injection scenario for `PSM-04` injecting an external ECU CAN timeout
+         *       (120 ms > `extRequestTimeout` 100 ms) and verifying inhibition and `TorqueLimited`
+         *       entry with `FDTI = 112 ms`, `FRTI = 15 ms`, `FTTI = 127 ms <= sg01Ftti`.
+         * Role: Drives `VER-SM04` (`FSR-03`, `FSR-04`, `SYSR-08`, `SYSR-18`, `SUD-L2-05`) and
+         *       Simulink Test Sequence 4.
+         * Limitations: Models timeout failure mode; CRC-corruption detection latency is shorter and
+         *              bounded by this worst-case timeout scenario.
          */
         ref :>> deployedSm = psm04_ExternalAndInputProtection;
         ref :>> injectedFault = faultExternalCan;
@@ -208,9 +238,11 @@ package EgasArch_Tv_Scenarios {
     // =========================================================================
     action def <'SCN-SM05'> Sm05L3ShutOffScenario :> SafetyMechanismScenario {
         doc
-        /* SM-05 (FSR-07, SYSR-04, SYSR-19, SYSR-20):
-         * 3 consecutive wrong Q&A answers on l3Asic (40 ms cycle) -> hardwired shut-off
-         * bypassing MCU -> FDTI = 121 ms, FRTI = 6 ms, FTTI = 127 ms <= 1000 ms.
+        /* What: Fault-injection scenario for `PSM-05` injecting 3 consecutive wrong Q&A answers
+         *       on `l3Asic` (40 ms cycle) and verifying MCU-bypassing hardwired `FullCutOff` with
+         *       `FDTI = 121 ms`, `FRTI = 6 ms`, `FTTI = 127 ms <= sg01Ftti`.
+         * Role: Drives `VER-SM05` (`FSR-07`, `SYSR-04`, `SYSR-19`, `SYSR-20`) and Simulink Test Sequence 5.
+         * Limitations: Does not include MCU cold-reset recovery timing after shut-off latch release.
          */
         ref :>> deployedSm = psm05_L3ControllerMonitoringShutOff;
         ref :>> injectedFault = faultControllerIntegrity;

@@ -1,11 +1,21 @@
 package EgasArch_Val_Validation {
     doc
-    /* 05_VandV - Validation Package (ISO 26262-4 Clause 8 / SPES 2020 Validation).
-     * Validates top-level Safety Goal (SG-01) and Stakeholder Requirements
-     * (Shr-01 ~ Shr-05) in vehicle / HILS operational environments.
-     * Per the ISO 26262 V-Model, FSR-01 ~ FSR-07, SYSR-01 ~ SYSR-21, and
-     * SUD-L2-01 ~ SUD-L2-06 are verified exclusively in EgasArch_Ver_Verification
-     * (zero V&V overlap, single responsibility per requirement level).
+    /* What: ISO 26262-4 Clause 8 / SPES 2020 Validation package containing 6 vehicle/HILS
+     *       validation cases (`val-Sg-01` and `val-Shr-01` through `val-Shr-05`) that validate
+     *       the top-level Safety Goal (`SG-01`) and all 5 Stakeholder Requirements (`Shr-01`..`05`).
+     * Why: Enforces strict ISO 26262 V-Model separation by validating top-level vehicle/stakeholder
+     *      needs in operational environments while delegating FSR/SYSR/SUD verification exclusively
+     *      to `EgasArch_Ver_Verification` (zero V&V overlap).
+     * Traceability:
+     *   - Upstream: Verifies `EgasArch_Safety_Goal::sg01` and `EgasArch_Shr_Requirement`
+     *               (`Shr-01`..`05`); binds faults/failures from `EgasArch_Common_Faults` and
+     *               acceptance limits from `EgasArch_Common_Catalog_*`.
+     *   - Downstream: Exposed in `VW-13` (`vModelComplianceMatrix`) to satisfy `VP-06`
+     *                 (`vp06_vandVCoverage`) for ISO 26262 safety-case audits.
+     * Tooling: Uses standard SysML v2 `VerificationCases::PassIf`, `@VerificationMethod`, and
+     *          typed output metrics for automated V-Model coverage matrices and HILS test planning.
+     * Limitations: Action steps declare measurement outputs without bound runtime plant-simulator
+     *              values (populated during vehicle/HILS/dynamometer test execution).
      */
     private import VerificationCases::*;
     private import ScalarValues::*;
@@ -26,12 +36,17 @@ package EgasArch_Val_Validation {
     // =========================================================================
     verification <'val-Sg-01'> unintendedAccelerationGoalValidation {
         doc
-        /* Method: test (vehicle & HILS fault injection) and safety analysis.
-         * Safety goal validation (SG-01, UC4 / UC5 + UC_Common): inject representative
-         * sensor, actuator, external torque request, torque excess, and controller faults
-         * during driving. Acceptance criterion: no sustained unintended acceleration;
-         * the system reaches the applicable safe state (TorqueLimited, FuelCutOff, or
-         * FullCutOff) and issues the optical driver warning within sg01Ftti.
+        /* What: Vehicle/HILS safety-goal validation case (`val-Sg-01`) injecting representative
+         *       sensor, actuator, external torque request, torque excess, and controller faults
+         *       to validate `SG-01` via test and safety analysis.
+         * Why: Proves at the complete vehicle level that no sustained unintended acceleration
+         *      occurs and that the applicable safe state plus optical driver warning are reached
+         *      within `sg01Ftti` (`EGAS-e83`, `EGAS-e87`).
+         * Links: Validates `sg01`; covers all 6 `SafetyFault`s (`FLT-01`..`06`) and 3 `SafetyFailure`s
+         *        (`FAIL-01`..`03`); aligns with `UC4`, `UC5`, and `UC_Common`.
+         * Tooling: Evaluates `PassIf` over four safety-response outputs (`sustainedUnintendedAccel`,
+         *          `safeStateEntered`, `opticalWarningIssued`, `measuredFtti <= sg01Ftti`).
+         * Limitations: Requires physical vehicle or HILS testbench execution to populate measured outputs.
          */
         subject egasSystem :> egasContext.egas;
         objective {
@@ -85,10 +100,12 @@ package EgasArch_Val_Validation {
     // =========================================================================
     verification <'val-Shr-01'> steadyStatePrecisionValidation {
         doc
-        /* Method: demonstration (dynamometer). Aligns with UC1 (deliverDriverTorque).
-         * Track a torque request in steady state. Acceptance criterion: steady-state
-         * tracking error stays within steadyStateTrackingLimit and overshoot remains
-         * within the agreed limit.
+        /* What: Dynamometer demonstration case (`val-Shr-01`) validating steady-state torque
+         *       tracking precision against `steadyStateTrackingLimit` and agreed overshoot limits.
+         * Why: Confirms that the integrated propulsion system satisfies driver torque accuracy
+         *      expectations (`Shr-01`) across representative steady-state operating points.
+         * Links: Validates `SteadyStatePrecisionRequirement`; aligns with `UC1` (`deliverDriverTorque`).
+         * Limitations: Overshoot bound is checked as a Boolean flag rather than a numeric threshold.
          */
         subject egasSystem :> egasContext.egas;
         objective {
@@ -123,11 +140,12 @@ package EgasArch_Val_Validation {
 
     verification <'val-Shr-02'> torqueInterventionValidation {
         doc
-        /* Method: test (track / vehicle). Aligns with UC3 (handleExternalTorqueIntervention).
-         * Send a nominal torque reduction request from another ECU (e.g., ESP, TCU, AC)
-         * and release it. Acceptance criterion: air, fuel, and ignition commands are
-         * reduced within interventionResponseBudget, and driver-request control
-         * (driverDemand) returns after the release.
+        /* What: Vehicle/track test case (`val-Shr-02`) sending and releasing a nominal external
+         *       ECU torque-reduction request (ESP, TCU, AC) and checking reduction latency against
+         *       `interventionResponseBudget` plus clean return to `driverDemand`.
+         * Why: Validates seamless integration between EGAS and chassis/powertrain stability ECUs (`Shr-02`).
+         * Links: Validates `TorqueInterventionRequirement`; aligns with `UC3` (`handleExternalTorqueIntervention`).
+         * Limitations: Covers nominal torque-reduction requests only; faulty requests are verified in `VER-SM04`.
          */
         subject egasSystem :> egasContext.egas;
         objective {
@@ -166,10 +184,12 @@ package EgasArch_Val_Validation {
 
     verification <'val-Shr-03'> pedalResponseValidation {
         doc
-        /* Method: test (vehicle). Aligns with UC1 (deliverDriverTorque).
-         * Apply an accelerator pedal input in normal driving. Acceptance criterion:
-         * air and fuel commands are output within pedalResponseBudget; safety reactions
-         * defined in EgasArch_Shr_Fsr keep priority.
+        /* What: Vehicle test case (`val-Shr-03`) applying step and ramp accelerator pedal inputs
+         *       in normal driving and validating air/fuel output latency <= `pedalResponseBudget`
+         *       while preserving safety-reaction priority.
+         * Why: Confirms responsive nominal drivability (`Shr-03`) without compromising safety overrides.
+         * Links: Validates `PedalResponseRequirement`; aligns with `UC1` (`deliverDriverTorque`).
+         * Limitations: Evaluates ECU boundary output latency rather than subjective vehicle acceleration feel.
          */
         subject egasSystem :> egasContext.egas;
         objective {
@@ -204,9 +224,13 @@ package EgasArch_Val_Validation {
 
     verification <'val-Shr-04'> functionalSafetyComplianceValidation {
         doc
-        /* Method: inspection (audit). Review the development work products against
-         * ISO 26262 for the ASIL of the safety goal (ASIL B). Acceptance criterion:
-         * every required work product exists and is reviewed.
+        /* What: Process inspection/audit case (`val-Shr-04`) verifying that all required ISO 26262
+         *       ASIL B development work products (HARA, FSC, TSC, verification reports, confirmation
+         *       reviews) exist and have been formally reviewed.
+         * Why: Closes regulatory compliance for `Shr-04` (`EGAS-e90`), which is a lifecycle process
+         *      requirement without a runtime software/hardware SYSR.
+         * Links: Validates `FunctionalSafetyComplianceRequirement`; exposed in `VW-13`.
+         * Limitations: Manual/documentary inspection verdict modeled via Boolean completeness flags.
          */
         subject egasSystem :> egasContext.egas;
         objective {
@@ -239,12 +263,12 @@ package EgasArch_Val_Validation {
 
     verification <'val-Shr-05'> brakeOverrideValidation {
         doc
-        /* Method: test (vehicle). Aligns with UC2 (overrideTorqueOnBrake).
-         * While moving, apply accelerator pedal (or cruise control) propulsion demand
-         * and service brake with minimum pedal force together, in both input orders.
-         * Acceptance criterion: brake takes priority over propulsion demand, propulsion
-         * power is reduced to a controllable maximum limit within interventionResponseBudget
-         * independent of input order, and driverDemand resumes upon release.
+        /* What: Vehicle test case (`val-Shr-05`) applying overlapping service brake and accelerator/
+         *       cruise demand in both input orders while moving, validating order-independent brake
+         *       priority, propulsion limiting within `interventionResponseBudget`, and clean recovery.
+         * Why: Validates EGAS 10.1.2.4 brake-override safety-drivability contract (`Shr-05`, `EGAS-e197`..`e247`).
+         * Links: Validates `BrakeOverrideRequirement`; aligns with `UC2` (`overrideTorqueOnBrake`).
+         * Limitations: Requires physical vehicle testing across speed thresholds to confirm pedal-force tuning.
          */
         subject egasSystem :> egasContext.egas;
         objective {
